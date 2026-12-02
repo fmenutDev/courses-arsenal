@@ -2,10 +2,10 @@
    Les fichiers de l'application sont servis depuis le cache puis rafraîchis en arrière-plan.
    Les données passent par Supabase (jamais mises en cache ici) ; l'application garde sa propre copie locale.
    Changer VERSION à chaque mise en ligne pour forcer la mise à jour. */
-const VERSION = 'courses-v1';
+const VERSION = 'courses-v2';
 const SHELL = ['./', './index.html', './app.js', './store.js', './config.js', '../data/catalogue.json',
   './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png',
-  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js'];
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => Promise.allSettled(SHELL.map(u => c.add(u)))).then(() => self.skipWaiting()));

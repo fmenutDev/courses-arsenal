@@ -165,6 +165,14 @@ revoke execute on function public.creer_foyer(text, text), public.rejoindre_foye
 grant execute on function public.creer_foyer(text, text), public.rejoindre_foyer(text, text),
   public.changer_prenom(text), public.mon_profil(), public.membres_du_foyer() to authenticated;
 
+-- ---------- Droits d'accès ----------
+-- Les projets récents n'ouvrent plus les tables par défaut : seules les personnes connectées y ont droit,
+-- et les règles RLS ci-dessus limitent chacune à son foyer. Les visiteurs anonymes n'ont aucun droit.
+grant usage on schema public to authenticated;
+grant select on public.foyers, public.membres to authenticated;
+grant select, insert, update, delete on public.articles, public.listes, public.lignes to authenticated;
+revoke all on public.foyers, public.membres, public.articles, public.listes, public.lignes from anon;
+
 -- ---------- Temps réel ----------
 do $$ begin
   begin alter publication supabase_realtime add table public.articles; exception when duplicate_object then null; end;
