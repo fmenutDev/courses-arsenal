@@ -60,11 +60,11 @@ function soft(){const sc=$('scroll'),y=sc.scrollTop,f=document.activeElement&&do
 function renderGate(){
   $('screen').classList.add('gate');$('bar').hidden=true;closeSheet();
   const g=S.gate,err='<div class="g-err" id="g-err" role="alert"></div>';let h='';
-  if(g==='email')h=`<h1>Courses Arsenal</h1><p>Entrez votre e-mail : vous recevrez un code à 6 chiffres. Pas de mot de passe.</p>
+  if(g==='email')h=`<h1>Courses Arsenal</h1><p>Entrez votre e-mail : vous recevrez un code de connexion. Pas de mot de passe.</p>
     <input id="g-email" type="email" inputmode="email" autocomplete="email" placeholder="prenom@exemple.fr" value="${esc(S.email||'')}" aria-label="E-mail">${err}
     <button class="btn pri" data-act="g-send">Recevoir le code</button>`;
-  else if(g==='code')h=`<h1>Votre code</h1><p>Un code à 6 chiffres a été envoyé à <b>${esc(S.email)}</b>. Il peut mettre une minute à arriver ; pensez aux courriers indésirables.</p>
-    <input id="g-code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="······" aria-label="Code reçu">${err}
+  else if(g==='code')h=`<h1>Votre code</h1><p>Un code a été envoyé à <b>${esc(S.email)}</b>. Il peut mettre une minute à arriver ; pensez aux courriers indésirables.</p>
+    <input id="g-code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code" aria-label="Code reçu">${err}
     <button class="btn pri" data-act="g-verify">Valider</button><button class="link" data-act="g-back">Changer d'e-mail</button>`;
   else h=`<h1>Votre foyer</h1><p>Indiquez votre prénom : il s'affichera quand vous cochez ou ajoutez un article.</p>
     <input id="g-prenom" autocomplete="given-name" placeholder="Prénom" value="${esc(S.gprenom||'')}" aria-label="Prénom">${err}
@@ -452,7 +452,7 @@ const ACTS={
   'sh-cancel'(){closeSheet()},
   'g-send'(el){const v=($('g-email').value||'').trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){gateErr('Entrez une adresse e-mail valide');return}
     busy(el,async()=>{await Store.sendCode(v);S.email=v;S.gate='code';renderGate()})},
-  'g-verify'(el){const v=($('g-code').value||'').replace(/\D/g,'');if(v.length!==6){gateErr('Le code contient 6 chiffres');return}
+  'g-verify'(el){const v=($('g-code').value||'').replace(/\D/g,'');if(v.length<6||v.length>10){gateErr('Saisissez le code reçu par e-mail (6 à 8 chiffres)');return}
     busy(el,async()=>{await Store.verify(S.email,v);S.gate=null;boot()})},
   'g-back'(){S.gate='email';renderGate()},
   'g-create'(el){const p=($('g-prenom').value||'').trim();if(!p){gateErr('Indiquez votre prénom');return}
