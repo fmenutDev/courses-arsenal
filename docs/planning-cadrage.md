@@ -65,4 +65,16 @@ Chaque étape se termine par une version en ligne, testée, que vous validez ava
 
 Saisie : les invités d'un membre dans sa case du jour ; les invités du foyer en touchant le nombre de convives (fenêtre « Repas » qui détaille qui est là).
 
+## 6. Événements (étape P3, 04/12/2026)
+
+| # | Sujet | Décision |
+|---|---|---|
+| PL24 | Retouches P1/P2 | Case « Partiel » : « Déj », « Dîn » ou les deux selon les périodes ; plus de « +N? » sous les convives ; semaine habituelle déplacée dans Réglages. |
+| PL25 | Catégories | Liste d'Appli Home, une couleur chacune : anniversaire, rendez-vous médical, activité sportive, école, sortie et loisirs, travail, vacances et déplacement, visite et invitation, autre. |
+| PL26 | Affichage | Ligne « Évén. » sous les membres (un repère de couleur par événement), liste « Événements de la semaine » sous la grille, « + » en haut pour ajouter. |
+| PL27 | Vacances | **Simple rappel visuel** : elles ne changent pas les présences. |
+| PL28 | Rappels | Reportés à l'étape 6 (notifications). |
+| PL29 | Répétition | Jamais, chaque jour, chaque semaine (jours au choix), toutes les 2 semaines, chaque mois, chaque année ; date de fin facultative. Un anniversaire se répète chaque année par défaut. |
+| PL30 | Modifier ou supprimer une répétition | Choix : ce jour seulement, ce jour et les suivants, toute la série. Les dates passées ne changent jamais. |
+
 Historique : il couvre le planning (présences, semaine habituelle, membres). Les courses gardent leur suivi simple (« pris par … », « ajouté par … »).

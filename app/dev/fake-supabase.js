@@ -7,14 +7,14 @@
   const DBK = 'fake-sb-db', SK = 'fake-sb-session';
   const bc = new BroadcastChannel('fake-sb');
   const listeners = [];
-  const load = () => Object.assign({ users: {}, foyers: [], membres: [], articles: [], listes: [], lignes: [], membres_planning: [], presences: [], modeles: [], invites: [], historique: [] }, JSON.parse(localStorage.getItem(DBK) || 'null') || {});
+  const load = () => Object.assign({ users: {}, foyers: [], membres: [], articles: [], listes: [], lignes: [], membres_planning: [], presences: [], modeles: [], invites: [], evenements: [], historique: [] }, JSON.parse(localStorage.getItem(DBK) || 'null') || {});
   const store = db => localStorage.setItem(DBK, JSON.stringify(db));
   const session = () => JSON.parse(sessionStorage.getItem(SK) || 'null');
   const uid = () => (session() || {}).user?.id;
   const myFoyer = db => (db.membres.find(m => m.user_id === uid()) || {}).foyer_id;
   const offline = () => window.FAKE_OFFLINE ? { data: null, error: { message: 'Failed to fetch' } } : null;
   const PK = { articles: ['foyer_id', 'id'], listes: ['foyer_id', 'id'], lignes: ['foyer_id', 'liste_id', 'id'],
-    membres_planning: ['foyer_id', 'id'], presences: ['foyer_id', 'membre_id', 'jour'], modeles: ['foyer_id', 'membre_id', 'depuis'], invites: ['foyer_id', 'jour', 'membre_id'], historique: ['foyer_id', 'id'] };
+    membres_planning: ['foyer_id', 'id'], presences: ['foyer_id', 'membre_id', 'jour'], modeles: ['foyer_id', 'membre_id', 'depuis'], invites: ['foyer_id', 'jour', 'membre_id'], evenements: ['foyer_id', 'id'], historique: ['foyer_id', 'id'] };
   const same = (t, a, b) => PK[t].every(c => a[c] === b[c]);
   const emit = msg => { bc.postMessage(msg); setTimeout(() => deliver(msg), 0) };
   const deliver = msg => listeners.forEach(l => { if (l.table === msg.table) l.cb({ eventType: msg.eventType, new: msg.new, old: msg.old }) });

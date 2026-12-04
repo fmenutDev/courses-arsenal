@@ -281,6 +281,14 @@ function decrire(h){
   const r=h.apres||h.avant||{};
   if(h.tbl==='presences')return`${prenomOf(r.membre_id)} · ${jourCourt(r.jour)} : ${libPres(h.avant)} → ${libPres(h.apres)}`;
   if(h.tbl==='modeles')return`Semaine habituelle de ${prenomOf(r.membre_id)}, à partir du ${jourCourt(r.depuis)}${h.apres?'':' (retirée)'}`;
+  if(h.tbl==='evenements'){const a=h.avant,b=h.apres,ti=(b||a).titre;
+    if(!a)return`Événement ajouté : ${ti} (${jourCourt(b.debut)})`;
+    if(!b)return`Événement supprimé : ${ti}`;
+    const sans=o=>JSON.stringify({...o,exceptions:0});
+    if(sans(a)===sans(b)){const k=Object.keys(b.exceptions||{}).find(x=>JSON.stringify((a.exceptions||{})[x])!==JSON.stringify(b.exceptions[x]));
+      return k&&b.exceptions[k]==='annule'?`Date supprimée : ${ti} (${jourCourt(k)})`:`Événement modifié pour le ${k?jourCourt(k):'jour choisi'} : ${ti}`}
+    if(b.recurrence&&b.recurrence.jusqu&&!(a.recurrence||{}).jusqu&&JSON.stringify({...a,recurrence:0,exceptions:0})===JSON.stringify({...b,recurrence:0,exceptions:0}))return`Répétition arrêtée : ${ti} (jusqu'au ${jourCourt(b.recurrence.jusqu)})`;
+    return`Événement modifié : ${ti}`}
   if(h.tbl==='invites'){const a=h.avant||{dejeuner:0,diner:0},b=h.apres||{dejeuner:0,diner:0},qui=r.membre_id===FOYER?'Invités du foyer':'Invités de '+prenomOf(r.membre_id);
     return`${qui} · ${jourCourt(r.jour)} : déj. ${a.dejeuner|0} → ${b.dejeuner|0}, dîner ${a.diner|0} → ${b.diner|0}`}
   if(h.tbl==='membres_planning'){
@@ -314,6 +322,9 @@ function viewPlanning(){
       const glyph=c.statut==='present'?CHECK:c.statut==='absent'?'–':c.statut==='partiel'?glyphPartiel(c.periodes):'';
       g+=`<button class="pc st-${c.statut}${c.src==='saisie'?' ex':''}${c.commentaire?' cm':''}${d===t?' today':''}" data-act="pres" data-m="${esc(m.id)}" data-j="${d}" aria-label="${esc(m.prenom)}, ${esc(jourLong(d))} : ${esc(libPres(c.statut==='nr'?{statut:'nr'}:c))}${ni?', avec '+ni+' invité'+(ni>1?'s':''):''}">${glyph}${ni?`<i class="pinv">+${ni}</i>`:''}</button>`}
   }
+  const ocs=occSemaine(w);
+  g+=`<div class="pg-n pg-r">Évén.</div>`+days.map(d=>{const l=ocs.filter(o=>o.date<=d&&o.fin>=d);
+    return `<button class="pg-c pg-e${d===t?' today':''}" data-act="ev-day" data-j="${d}" aria-label="${l.length} événement${l.length>1?'s':''}, ${esc(jourLong(d))}"><span class="ev-dots">${l.slice(0,4).map(o=>`<i style="background:${catOf(o.o.categorie)[2]}"></i>`).join('')}</span></button>`}).join('');
   if(ms.length){
     for(const [r,l] of [['dejeuner','Déj.'],['diner','Dîner']]){
       g+=`<div class="pg-n pg-r">${l}</div>`+days.map(d=>{const cs=cells[d]||[],n=convives(d,r,cs,iidx),nr=cs.filter(([,c])=>c.statut==='nr').length,f=iidx.get(FOYER+'|'+d);
@@ -321,7 +332,7 @@ function viewPlanning(){
     }
   }
   g+='</div>';
-  return `<div class="navrow"><div class="r"><button class="txtbtn" data-act="hist">Historique</button></div></div>
+  return `<div class="navrow"><div class="r"><button class="txtbtn" data-act="hist">Historique</button><button class="iconbtn" data-act="ev-new" aria-label="Ajouter un événement">${plusIcon}</button></div></div>
   <div class="ltitle">Planning</div><div class="lsub">Présences de la semaine${Store.isShared()?` · <span class="sync">${esc(Store.statusText())}</span>`:''}</div>
   <div class="weeknav"><button class="iconbtn" data-act="wk" data-d="-7" aria-label="Semaine précédente">‹</button>
     <span class="wk-l">${debut} – ${fin}</span>
@@ -330,6 +341,7 @@ function viewPlanning(){
   <section class="sec">${ms.length?g:`<div class="emptycard">Ajoutez les membres du foyer dans Réglages.</div>`}</section>
   <div class="legend"><span><i class="lg st-present">${CHECK}</i>Présent</span><span><i class="lg st-partiel pt">Déj</i>Partiel (déjeuner, dîner…)</span><span><i class="lg st-absent">–</i>Absent</span><span><i class="lg st-nr"></i>Non renseigné</span></div>
   <div class="hint" style="margin:6px 20px 0">Touchez une case pour la modifier, ou un nombre de convives pour voir le détail et ajouter des invités du foyer. Point = commentaire ; contour plein = saisi pour ce jour ; « +1 » = invités du membre. La semaine habituelle se règle dans Réglages.</div>
+  <section class="sec"><div class="sec-h">Événements de la semaine</div>${evListe(w)}</section>
   <div style="height:24px"></div>`;
 }
 function viewHistorique(){
@@ -370,6 +382,83 @@ function saveInv(membre,jour,dejeuner,diner,commentaire){
 }
 const stepN=(k,v,act)=>`<span class="stepper"><button data-act="${act}" data-k="${k}" data-n="-1" aria-label="Moins">−</button><b>${v}</b><button data-act="${act}" data-k="${k}" data-n="1" aria-label="Plus">+</button></span>`;
 const semaineVide=()=>Object.fromEntries([1,2,3,4,5,6,7].map(j=>[j,{statut:'nr',periodes:[]}]));
+
+/* ---------- Planning familial : événements ---------- */
+const CATS=[['anniversaire','Anniversaire','#D4537E'],['medical','Rendez-vous médical','#E24B4A'],['sport','Activité sportive','#1D9E75'],['ecole','École','#378ADD'],
+  ['loisirs','Sortie, loisirs','#E08A1E'],['travail','Travail','#7A7873'],['vacances','Vacances, déplacement','#7F77DD'],['visite','Visite, invitation','#D85A30'],['autre','Autre','#8C8B86']];
+const catOf=k=>CATS.find(c=>c[0]===k)||CATS[CATS.length-1];
+const REPET=[['none','Jamais'],['daily','Chaque jour'],['weekly','Chaque semaine'],['biweekly','Toutes les 2 semaines'],['monthly','Chaque mois'],['yearly','Chaque année']];
+const diffD=(a,b)=>Math.round((parseD(b)-parseD(a))/864e5);
+const evDe=id=>(D.evenements||[]).find(e=>e.id===id);
+const repetKey=r=>!r||!r.freq||r.freq==='none'?'none':r.freq==='weekly'&&(r.interval|0)===2?'biweekly':r.freq;
+function occurrences(ev,from,to){
+  const r=ev.recurrence||{freq:'none'},dur=Math.max(0,diffD(ev.debut,ev.fin||ev.debut)),res=[];
+  const push=d=>{const ex=(ev.exceptions||{})[d];if(ex==='annule')return;const f=addD(d,dur);if(f<from||d>to)return;
+    res.push({ev,date:d,fin:f,o:ex&&typeof ex==='object'?{...ev,...ex}:ev})};
+  if(!r.freq||r.freq==='none'){push(ev.debut);return res}
+  const until=r.jusqu&&r.jusqu<to?r.jusqu:to,start=addD(from,-dur),iv=Math.max(1,r.interval|0||1);
+  if(until<ev.debut)return res;
+  if(r.freq==='daily'){let k=Math.max(0,Math.ceil(diffD(ev.debut,start)/iv));for(let d=addD(ev.debut,k*iv);d<=until;d=addD(d,iv))push(d)}
+  else if(r.freq==='weekly'){const js=(r.jours&&r.jours.length?r.jours:[dowOf(ev.debut)]),w0=mondayOf(ev.debut);
+    for(let w=mondayOf(start<ev.debut?ev.debut:start);w<=until;w=addD(w,7)){if((diffD(w0,w)/7)%iv)continue;
+      for(const j of [...js].sort())if(true){const d=addD(w,j-1);if(d>=ev.debut&&d<=until&&d>=start)push(d)}}}
+  else if(r.freq==='monthly'||r.freq==='yearly'){const b=parseD(ev.debut),day=b.getDate();let y=parseD(start<ev.debut?ev.debut:start).getFullYear(),m=r.freq==='yearly'?b.getMonth():parseD(start<ev.debut?ev.debut:start).getMonth();
+    for(let n=0;n<600;n++){const last=new Date(y,m+1,0).getDate(),d=isoD(new Date(y,m,Math.min(day,last)));if(d>until)break;
+      const steps=r.freq==='yearly'?(y-b.getFullYear()):((y-b.getFullYear())*12+m-b.getMonth());
+      if(d>=ev.debut&&d>=start&&steps%iv===0)push(d);
+      if(r.freq==='yearly')y++;else{m++;if(m>11){m=0;y++}}}}
+  return res;
+}
+function occSemaine(w){const fin=addD(w,6);return (D.evenements||[]).flatMap(e=>occurrences(e,w,fin)).sort((a,b)=>a.date.localeCompare(b.date)||String(a.o.journee===false?a.o.heure_debut:'').localeCompare(String(b.o.journee===false?b.o.heure_debut:'')))}
+const quiTxt=ids=>!ids||!ids.length?'Toute la famille':ids.map(prenomOf).join(', ');
+const heureTxt=o=>o.journee===false?(o.heure_debut||'')+(o.heure_fin?'–'+o.heure_fin:''):'Journée';
+function evRow(oc){const o=oc.o,c=catOf(o.categorie),multi=oc.fin!==oc.date;
+  return `<div class="row" role="button" tabindex="0" data-act="ev-open" data-id="${esc(oc.ev.id)}" data-d="${oc.date}"><span class="evbar" style="background:${c[2]}"></span>
+    <span class="rt"><span class="rn">${esc(o.titre)}${repetKey(oc.ev.recurrence)!=='none'?' <span class="rep" aria-label="se répète">↻</span>':''}</span>
+    <span class="rs">${multi?`du ${esc(jourCourt(oc.date))} au ${esc(jourCourt(oc.fin))}`:esc(heureTxt(o))} · ${esc(quiTxt(o.membres))}${o.lieu?' · '+esc(o.lieu):''}</span></span><span class="chev" aria-hidden="true">›</span></div>`}
+function evListe(w){
+  const ocs=occSemaine(w);if(!ocs.length)return `<div class="emptycard">Aucun événement cette semaine. Touchez + pour en ajouter.</div>`;
+  const parJour=new Map();for(const oc of ocs){const d=oc.date<w?w:oc.date;(parJour.get(d)||parJour.set(d,[]).get(d)).push(oc)}
+  return [...parJour].sort().map(([d,l])=>`<div class="sec-h" style="padding-top:10px">${esc(jourLong(d))}</div><div class="group">${l.map(evRow).join('')}</div>`).join('');
+}
+function evDraft(oc){
+  if(!oc)return{id:'',occ:null,titre:'',categorie:'autre',journee:true,heure_debut:'',heure_fin:'',debut:S.evDay||todayD(),fin:S.evDay||todayD(),lieu:'',description:'',membres:[],repet:'none',jours:[],jusqu:''};
+  const o=oc.o,r=oc.ev.recurrence||{freq:'none'};
+  return{id:oc.ev.id,occ:oc.date,titre:o.titre,categorie:o.categorie,journee:o.journee!==false,heure_debut:o.heure_debut||'',heure_fin:o.heure_fin||'',debut:oc.date,fin:oc.fin,
+    lieu:o.lieu||'',description:o.description||'',membres:[...(o.membres||[])],repet:repetKey(r),jours:[...(r.jours||[])],jusqu:r.jusqu||''};
+}
+function evChamps(d){
+  const k=d.repet,rec=k==='none'?{freq:'none'}:{freq:k==='biweekly'?'weekly':k,interval:k==='biweekly'?2:1,
+    jours:(k==='weekly'||k==='biweekly')?(d.jours.length?[...d.jours].sort():[dowOf(d.debut)]):[],jusqu:d.jusqu||null};
+  return{titre:d.titre.trim(),categorie:d.categorie,journee:d.journee,heure_debut:d.journee?'':d.heure_debut,heure_fin:d.journee?'':d.heure_fin,
+    debut:d.debut,fin:d.fin&&d.fin>d.debut?d.fin:d.debut,lieu:(d.lieu||'').trim(),description:(d.description||'').trim(),membres:[...d.membres],recurrence:rec};
+}
+const SIMPLE=['titre','categorie','journee','heure_debut','heure_fin','lieu','description','membres'];
+function premiereOccDepuis(ev,jour){const oc=occurrences(ev,jour,addD(jour,800))[0];return oc?oc.date:null}
+function couper(ev,a,F){ // la série s'arrête la veille de « a » ; une nouvelle série reprend à partir de « a »
+  const ex=Object.fromEntries(Object.entries(ev.exceptions||{}).filter(([k])=>k>=a));
+  ev.recurrence={...(ev.recurrence||{}),jusqu:addD(a,-1)};
+  ev.exceptions=Object.fromEntries(Object.entries(ev.exceptions||{}).filter(([k])=>k<a));
+  D.evenements.push({id:uid(),...F,exceptions:ex});
+}
+function appliquerPortee(portee){
+  const p=S.evPending,ev=evDe(p.id);if(!ev)return;const F=p.F,occ=p.occ;
+  if(p.action==='save'){
+    if(portee==='one'){
+      if(F.debut!==occ||F.fin!==addD(occ,diffD(ev.debut,ev.fin))||repetKey(F.recurrence)!==repetKey(ev.recurrence)){
+        ev.exceptions={...(ev.exceptions||{}),[occ]:'annule'};D.evenements.push({id:uid(),...F,recurrence:{freq:'none'},exceptions:{}});
+      }else{const o={};for(const k of SIMPLE)o[k]=F[k];ev.exceptions={...(ev.exceptions||{}),[occ]:o}}
+    }else if(portee==='next'){if(occ<=ev.debut)Object.assign(ev,F);else couper(ev,occ,F)}
+    else{const a=ev.debut<todayD()?premiereOccDepuis(ev,todayD()):ev.debut;
+      const G={...F,debut:occ===ev.debut?F.debut:ev.debut,fin:addD(occ===ev.debut?F.debut:ev.debut,diffD(F.debut,F.fin))};
+      if(!a||a<=ev.debut)Object.assign(ev,G);else couper(ev,a,{...G,debut:a,fin:addD(a,diffD(F.debut,F.fin))})}
+  }else{
+    if(portee==='one')ev.exceptions={...(ev.exceptions||{}),[occ]:'annule'};
+    else if(portee==='next'){if(occ<=ev.debut)D.evenements=D.evenements.filter(e=>e!==ev);else ev.recurrence={...ev.recurrence,jusqu:addD(occ,-1)}}
+    else{if(ev.debut<todayD())ev.recurrence={...ev.recurrence,jusqu:addD(todayD(),-1)};else D.evenements=D.evenements.filter(e=>e!==ev)}
+  }
+  S.evPending=null;save();
+}
 
 /* Réglages */
 function membresSection(){ensureMembres();return `<section class="sec"><div class="sec-h">Membres du planning</div><div class="group">${membresP().map(m=>`<div class="row" role="button" tabindex="0" data-act="membre-edit" data-id="${esc(m.id)}"><span class="th" style="--u:var(--accent)">${esc(m.prenom[0]||'?')}</span><span class="rt"><span class="rn">${esc(m.prenom)}</span></span><span class="chev" aria-hidden="true">›</span></div>`).join('')}
@@ -469,7 +558,7 @@ function defaultName(){return 'Courses du '+new Date().toLocaleDateString('fr-FR
 function openSheet(type,draft){S.sheet=type;S.draft=draft;S.armed=false;drawSheet();$('screen').classList.add('open');
   const f=$('sheet').querySelector('[data-focus]');if(f)setTimeout(()=>f.focus({preventScroll:true}),320)}
 function closeSheet(){$('screen').classList.remove('open');S.sheet=null;if(S.dirty){S.dirty=false;setTimeout(soft,0)}}
-function drawSheet(){const sh=$('sheet'),b=sh.querySelector('.sh-body'),y=b?b.scrollTop:0;sh.className='sheet'+(['menu','mpick'].includes(S.sheet)?' auto':'');sh.innerHTML=SHEETS[S.sheet]();const n=sh.querySelector('.sh-body');if(n)n.scrollTop=y}
+function drawSheet(){const sh=$('sheet'),b=sh.querySelector('.sh-body'),y=b?b.scrollTop:0;sh.className='sheet'+(['menu','mpick','portee'].includes(S.sheet)?' auto':'');sh.innerHTML=SHEETS[S.sheet]();const n=sh.querySelector('.sh-body');if(n)n.scrollTop=y}
 const nav=(title,ok='OK')=>`<div class="sh-nav"><button data-act="sh-cancel">Annuler</button><b id="sh-title">${esc(title)}</b><button class="ok" data-act="sh-ok">${ok}</button></div>`;
 const rayonOpts=sel=>[...D.rayons].sort((a,b)=>(a.ordre??999)-(b.ordre??999)).map(r=>`<option value="${r.id}"${r.id===sel?' selected':''}>${esc(r.nom)}${r.ordre!=null?' · '+r.ordre:''}</option>`).join('');
 const uniteOpts=sel=>UNITES.concat(UNITES.includes(sel)?[]:[sel]).map(x=>`<option${x===sel?' selected':''}>${esc(x)}</option>`).join('');
@@ -546,6 +635,42 @@ const SHEETS={
     <div class="f-label">Commentaire</div><div class="f-group"><div class="f-row"><textarea id="f-com" data-k="commentaire" placeholder="Ex. anniversaire de Pauline, famille de Franck…" aria-label="Commentaire">${esc(d.commentaire)}</textarea></div></div>
     <div class="hint">Les invités du foyer ne sont rattachés à personne. Ceux d'un membre se saisissent dans sa case.</div>
     ${hs.length?`<div class="f-label">Historique</div><div class="group">${hs.map(histRow).join('')}</div>`:''}</div>`},
+  evjour(){const d=S.draft,l=occurrences?(D.evenements||[]).flatMap(e=>occurrences(e,d.jour,d.jour)):[];
+    return nav('Événements','Fermer')+`<div class="sh-body"><div class="daynav"><b>${esc(jourLong(d.jour))}</b></div>
+    ${l.length?`<div class="group">${l.map(evRow).join('')}</div>`:'<div class="emptycard">Aucun événement ce jour-là.</div>'}
+    <section class="sec" style="margin-left:0;margin-right:0"><div class="group"><button class="addq" data-act="ev-new" data-j="${d.jour}"><span class="plus">+</span><span>Ajouter un événement ce jour</span></button></div></section></div>`},
+  evt(){const d=S.draft,ms=membresP(),rec=d.repet!=='none',ev=d.id&&evDe(d.id);
+    const chip=(on,act,attr,l)=>`<button class="chip2" data-act="${act}" ${attr} aria-pressed="${on}">${l}</button>`;
+    return nav(d.id?'Événement':'Nouvel événement')+`<div class="sh-body">
+    <div class="f-group" style="margin-top:6px">
+      <div class="f-row full"><input id="f-nom" data-k="titre" data-focus value="${esc(d.titre)}" placeholder="Titre (ex. Judo d'Edouard)" aria-label="Titre"></div>
+      <div class="f-row sel"><label for="f-cat">Catégorie</label><select id="f-cat" data-k="categorie" data-redraw>${CATS.map(c=>`<option value="${c[0]}"${c[0]===d.categorie?' selected':''}>${c[1]}</option>`).join('')}</select></div></div>
+    <div class="f-label">Quand</div>
+    <div class="seg" role="group" aria-label="Horaire"><button data-act="set" data-k="journee" data-v="1" aria-pressed="${d.journee}">Journée entière</button><button data-act="set" data-k="journee" data-v="" aria-pressed="${!d.journee}">Avec horaires</button></div>
+    <div class="f-group" style="margin-top:8px">
+      <div class="f-row"><label for="f-deb">Date</label><input id="f-deb" type="date" data-k="debut" value="${d.debut}"></div>
+      ${d.journee?'':`<div class="f-row"><label for="f-hd">Début</label><input id="f-hd" type="time" data-k="heure_debut" value="${d.heure_debut}"></div>
+      <div class="f-row"><label for="f-hf">Fin</label><input id="f-hf" type="time" data-k="heure_fin" value="${d.heure_fin}"></div>`}
+      <div class="f-row"><label for="f-fin">Jusqu'au</label><input id="f-fin" type="date" data-k="fin" min="${d.debut}" value="${d.fin&&d.fin>d.debut?d.fin:''}"></div></div>
+    <div class="hint">« Jusqu'au » seulement pour un événement sur plusieurs jours (vacances, stage…).</div>
+    <div class="f-label">Qui est concerné</div>
+    <div class="chips2">${chip(!d.membres.length,'evm','data-m=""','Toute la famille')}${ms.map(m=>chip(d.membres.includes(m.id),'evm',`data-m="${esc(m.id)}"`,esc(m.prenom))).join('')}</div>
+    <div class="f-label">Répétition</div>
+    <div class="f-group"><div class="f-row sel"><label for="f-rep">Se répète</label><select id="f-rep" data-k="repet" data-redraw>${REPET.map(r=>`<option value="${r[0]}"${r[0]===d.repet?' selected':''}>${r[1]}</option>`).join('')}</select></div>
+      ${rec?`<div class="f-row"><label for="f-jq">Jusqu'au</label><input id="f-jq" type="date" data-k="jusqu" min="${d.debut}" value="${d.jusqu}"></div>`:''}</div>
+    ${d.repet==='weekly'||d.repet==='biweekly'?`<div class="chips2">${JNOM.map((n,i)=>chip((d.jours.length?d.jours:[dowOf(d.debut)]).includes(i+1),'evj',`data-j="${i+1}"`,n.slice(0,3)+'.')).join('')}</div>`:''}
+    ${rec?'<div class="hint">Sans date de fin, la répétition continue sans limite.</div>':''}
+    <div class="f-label">Détails</div>
+    <div class="f-group"><div class="f-row full"><input id="f-lieu" data-k="lieu" value="${esc(d.lieu)}" placeholder="Lieu" aria-label="Lieu"></div>
+      <div class="f-row"><textarea id="f-com" data-k="description" placeholder="Description, matériel à prévoir…" aria-label="Description">${esc(d.description)}</textarea></div></div>
+    <div class="f-err" id="f-err"></div>
+    ${ev&&repetKey(ev.recurrence)!=='none'?'<div class="hint">Cet événement se répète : en enregistrant, vous choisirez si le changement vaut pour ce jour, les suivants ou toute la série.</div>':''}
+    ${d.id?`<button class="del${S.armed?' armed':''}" data-act="ev-del">${S.armed?'Confirmer la suppression':"Supprimer l'événement"}</button>`:''}</div>`},
+  portee(){const p=S.evPending||{},act=p.action==='del';return `<div class="acts"><div class="cap">Cet événement se répète. ${act?'Supprimer':'Appliquer le changement'}…</div>
+    <button data-act="portee" data-p="one">Seulement le ${esc(jourCourt(p.occ||todayD()))}</button>
+    <button data-act="portee" data-p="next">Le ${esc(jourCourt(p.occ||todayD()))} et les suivants</button>
+    <button data-act="portee" data-p="serie">Toute la série<br><small style="font-size:12px;color:var(--fg2)">les dates passées ne changent pas</small></button></div>
+    <div class="acts"><button class="bold" data-act="sh-cancel">Annuler</button></div>`},
   mpick(){return `<div class="acts"><div class="cap">Semaine habituelle de…</div>${membresP().map(m=>`<button data-act="modele-open" data-m="${esc(m.id)}">${esc(m.prenom)}</button>`).join('')}</div>
     <div class="acts"><button class="bold" data-act="sh-cancel">Annuler</button></div>`},
   modele(){const d=S.draft;return nav('Semaine de '+prenomOf(d.membre),'Enregistrer')+`<div class="sh-body">
@@ -595,6 +720,19 @@ const COMMIT={
     toast(nl?`Courses terminées · ${plural(rest.length,'article')} reporté${rest.length>1?'s':''}`:'Courses terminées')},
   async prenom(){if(!needName())return;try{await Store.setPrenom(S.draft.nom.trim());closeSheet();render();toast('Prénom modifié')}catch(e){$('f-err').textContent=gateMsg(e)}},
   pres(){if(savePres(S.draft)){closeSheet();render()}},
+  evjour(){closeSheet()},
+  evt(){const d=S.draft,e=$('f-err');
+    if(!d.titre.trim()){e.textContent='Donnez un titre';$('f-nom').focus();return}
+    if(!d.debut){e.textContent='Choisissez une date';return}
+    if(d.fin&&d.fin<d.debut){e.textContent='La date de fin est avant la date de début';return}
+    if(!d.journee&&!d.heure_debut){e.textContent="Indiquez l'heure de début";return}
+    if(!d.journee&&d.heure_fin&&d.heure_fin<d.heure_debut&&!(d.fin&&d.fin>d.debut)){e.textContent="L'heure de fin est avant l'heure de début";return}
+    if(d.jusqu&&d.jusqu<d.debut){e.textContent='La fin de la répétition est avant la date';return}
+    const F=evChamps(d);
+    if(!d.id){D.evenements.push({id:uid(),...F,exceptions:{}});save();closeSheet();S.week=mondayOf(F.debut);render();toast('Événement ajouté');return}
+    const ev=evDe(d.id);if(!ev){closeSheet();return}
+    if(repetKey(ev.recurrence)==='none'){Object.assign(ev,F);save();closeSheet();render();toast('Événement modifié');return}
+    S.evPending={action:'save',id:ev.id,occ:d.occ,F};closeSheet();setTimeout(()=>openSheet('portee',{}),220)},
   repas(){const d=S.draft;saveInv(FOYER,d.jour,d.dejeuner|0,d.diner|0,d.commentaire);closeSheet();render()},
   modele(){const d=S.draft,e=$('f-err');
     if(!d.depuis||d.depuis<todayD()){e.textContent='La date ne peut pas être dans le passé';return}
@@ -619,6 +757,16 @@ const ACTS={
   wk(el){S.week=addD(S.week,+el.dataset.d);render()},
   'wk-now'(){S.week=mondayOf(todayD());render()},
   pres(el){openPres(el.dataset.m,el.dataset.j)},
+  'ev-new'(el){S.evDay=el.dataset.j||null;const was=!!S.sheet;if(was)closeSheet();setTimeout(()=>{openSheet('evt',evDraft(null));S.evDay=null},was?220:0)},
+  'ev-day'(el){openSheet('evjour',{jour:el.dataset.j})},
+  'ev-open'(el){const ev=evDe(el.dataset.id),d=el.dataset.d;if(!ev)return;const oc=occurrences(ev,d,d).find(o=>o.date===d)||occurrences(ev,d,d)[0];if(!oc)return;
+    const was=!!S.sheet;if(was)closeSheet();setTimeout(()=>openSheet('evt',evDraft(oc)),was?220:0)},
+  evm(el){const d=S.draft,m=el.dataset.m;d.membres=!m?[]:d.membres.includes(m)?d.membres.filter(x=>x!==m):d.membres.concat(m);drawSheet()},
+  evj(el){const d=S.draft,j=+el.dataset.j;if(!d.jours.length)d.jours=[dowOf(d.debut)];d.jours=d.jours.includes(j)?d.jours.filter(x=>x!==j):d.jours.concat(j);if(!d.jours.length)d.jours=[j];drawSheet()},
+  'ev-del'(){if(!S.armed){S.armed=true;drawSheet();return}const d=S.draft,ev=evDe(d.id);if(!ev){closeSheet();return}
+    if(repetKey(ev.recurrence)==='none'){D.evenements=D.evenements.filter(e=>e!==ev);save();closeSheet();render();toast('Événement supprimé');return}
+    S.evPending={action:'del',id:ev.id,occ:d.occ};closeSheet();setTimeout(()=>openSheet('portee',{}),220)},
+  portee(el){const a=(S.evPending||{}).action;appliquerPortee(el.dataset.p);closeSheet();render();toast(a==='del'?'Événement supprimé':'Événement modifié')},
   inv(el){const d=S.draft,k=el.dataset.k;d[k]=Math.max(0,Math.min(50,(d[k]|0)+ +el.dataset.n));drawSheet()},
   finv(el){const d=S.draft,k=el.dataset.k;d[k]=Math.max(0,Math.min(50,(d[k]|0)+ +el.dataset.n));drawSheet()},
   repas(el){openRepas(el.dataset.j)},
@@ -706,6 +854,7 @@ $('screen').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.
   if(e.key==='Enter'&&S.gate&&e.target.matches('input')){e.preventDefault();const b=$('view').querySelector(S.gate==='foyer'&&e.target.id==='g-prenom'?'[data-act="g-create"]':'.btn.pri');if(b)b.click()}});
 $('view').addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;renderBody()}});
 $('sheet').addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(!k)return;S.draft[k]='num' in t.dataset?(t.value===''?(k==='emplacement_ordre'?null:0):+t.value):t.value;
+  if(S.sheet==='evt'&&k==='categorie'&&t.value==='anniversaire'&&S.draft.repet==='none'){S.draft.repet='yearly';S.draft.journee=true}
   const er=$('f-err');if(er)er.textContent='';if('redraw' in t.dataset)drawSheet()});
 $('sheet').addEventListener('change',e=>{if(e.target.id!=='f-photo')return;const f=e.target.files[0];if(f)resize(f).then(u=>{S.draft.photo=u;drawSheet()}).catch(()=>toast('Cette image ne peut pas être lue'))});
 function resize(file){return new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>{const img=new Image();img.onload=()=>{

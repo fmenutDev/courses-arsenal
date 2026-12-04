@@ -239,6 +239,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .row.hist{align-items:flex-start}
 .pinv{position:absolute;bottom:-4px;right:-4px;min-width:17px;height:17px;padding:0 3px;border-radius:9px;background:var(--fg);color:var(--bg);font-size:10px;font-weight:700;display:grid;place-items:center;font-style:normal}
 button.pg-c{width:100%;border-radius:6px}
+.evbar{width:4px;align-self:stretch;border-radius:2px;flex:none;margin:4px 0}
+.rep{color:var(--fg3);font-size:13px}
+.ev-dots{display:flex;gap:2px;justify-content:center;flex-wrap:wrap;max-width:30px;min-height:9px;margin:0 auto}
+.ev-dots i{width:7px;height:7px;border-radius:4px}
+.pg-e{min-height:24px;justify-content:center}
+.f-row input[type=date],.f-row input[type=time]{text-align:right}
 .pc .pt{font-size:11px;font-weight:700;letter-spacing:-.02em}
 .pc .pt2{font-size:9px;font-weight:700;line-height:1.05}
 .lg.pt{width:auto;padding:0 4px;font-size:9px}
@@ -273,10 +279,10 @@ button.pg-c:active{background:var(--fill)}
     <p>Les listes ci-contre sont des exemples pour essayer. À tester :</p>
     <ul>
       <li>Planning : touchez une case pour indiquer présent, partiel ou absent ; flèches pour changer de semaine ;</li>
-      <li>« Semaine habituelle » : les présences qui se répètent chaque semaine ;</li>
+      <li>« + » en haut du planning : un événement (anniversaire, rendez-vous, activité, vacances…), qui peut se répéter ;</li>
       <li>« Historique » : qui a changé quoi, et annulation de vos propres modifications ;</li>
       <li>Courses : listes, liste type, magasin et impression, comme avant ;</li>
-      <li>Réglages : les membres du planning.</li>
+      <li>Réglages : les membres du planning et leur semaine habituelle.</li>
     </ul>
     <p>Ici, tout est enregistré dans ce navigateur seulement. Une fois Supabase configuré, chaque membre du foyer se connecte avec son e-mail et les listes sont partagées en direct.</p>
   </aside>
