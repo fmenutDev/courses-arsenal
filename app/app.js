@@ -98,7 +98,7 @@ function seed(){
 
 /* ---------- Rendu ---------- */
 function render(){
-  const v=S.tab==='planning'?viewPlanning():S.tab==='taches'?viewTaches():S.tab==='reglages'?viewReglages():S.tab==='type'?viewType():S.tab==='magasin'?(S.shop&&shopLists().length?viewShop():(S.shop=null,viewShopPick())):S.tab==='imprimer'?(plist()?viewPrint():(S.plid=null,viewPrintPick())):S.lid&&liste()?viewDetail():(S.lid=null,viewHome());
+  const v=S.tab==='planning'?viewPlanning():S.tab==='taches'?viewTaches():S.tab==='menus'?viewMenus():S.tab==='reglages'?viewReglages():S.tab==='type'?viewType():S.tab==='magasin'?(S.shop&&shopLists().length?viewShop():(S.shop=null,viewShopPick())):S.tab==='imprimer'?(plist()?viewPrint():(S.plid=null,viewPrintPick())):S.lid&&liste()?viewDetail():(S.lid=null,viewHome());
   const top=(S.tab==='listes'&&!S.lid)||S.tab==='type'||(S.tab==='magasin'&&!S.shop)||(S.tab==='imprimer'&&!S.plid);
   $('view').innerHTML=(COURSES.includes(S.tab)&&top?subnav():'')+v;renderBody();renderBar();fitPaper();
   const grp=COURSES.includes(S.tab)?'courses':S.tab;
@@ -343,7 +343,7 @@ function viewPlanning(){
   if(ms.length){
     for(const [r,l] of [['dejeuner','Déj.'],['diner','Dîner']]){
       g+=`<div class="pg-n pg-r">${l}</div>`+days.map(d=>{const cs=cells[d]||[],n=convives(d,r,cs,iidx),nr=cs.filter(([,c])=>c.statut==='nr').length,f=iidx.get(FOYER+'|'+d);
-        return `<button class="pg-c${d===t?' today':''}${f&&(f[r]|0)?' fx':''}" data-act="repas" data-j="${d}" aria-label="${l} ${esc(jourLong(d))} : ${n} convive${n>1?'s':''}${menuDe(d,r)?', menu : '+esc(menuDe(d,r)):''}">${n}${menuDe(d,r)?'<i class="pmenu"></i>':''}</button>`}).join('');
+        return `<button class="pg-c${d===t?' today':''}${f&&(f[r]|0)?' fx':''}" data-act="repas" data-j="${d}" aria-label="${l} ${esc(jourLong(d))} : ${n} convive${n>1?'s':''}">${n}</button>`}).join('');
     }
   }
   g+='</div>';
@@ -354,11 +354,7 @@ function viewPlanning(){
     <button class="iconbtn" data-act="wk" data-d="7" aria-label="Semaine suivante">›</button>
     ${w!==mondayOf(t)?`<button class="txtbtn" data-act="wk-now">Aujourd'hui</button>`:''}</div>
   <section class="sec">${ms.length?g:`<div class="emptycard">Ajoutez les membres du foyer dans Réglages.</div>`}</section>
-  <div class="legend"><span><i class="lg st-present">${CHECK}</i>Présent</span><span><i class="lg st-partiel pt">Déj</i>Partiel (déjeuner, dîner…)</span><span><i class="lg st-absent">–</i>Absent</span><span><i class="lg st-nr"></i>Non renseigné</span></div>
   <section class="sec"><div class="sec-h">Événements de la semaine</div>${evListe(w)}</section>
-  <section class="sec"><div class="sec-h">Repas de la semaine</div><div class="group">${days.map(d=>{const cs=cells[d]||[],md=menuDe(d,'dejeuner'),mn=menuDe(d,'diner');
-    return `<div class="row" role="button" tabindex="0" data-act="repas" data-j="${d}"><span class="rt"><span class="rn">${esc(jourLong(d))}</span>
-      <span class="rs">Déj. (${convives(d,'dejeuner',cs,iidx)}) : ${md?esc(md):'—'}</span><span class="rs">Dîner (${convives(d,'diner',cs,iidx)}) : ${mn?esc(mn):'—'}</span></span><span class="chev" aria-hidden="true">›</span></div>`}).join('')}</div></section>
   <div style="height:24px"></div>`;
 }
 function viewHistorique(){
@@ -372,7 +368,23 @@ function openPres(mid,jour){
   openSheet('pres',{membre:mid,jour,statut:c.statut==='nr'?'':c.statut,periodes:[...c.periodes],commentaire:c.commentaire,src:c.src,init:JSON.stringify([c.statut==='nr'?'':c.statut,c.periodes,c.commentaire]),
     dejeuner:v.dejeuner|0,diner:v.diner|0});
 }
-function openRepas(jour){const v=invDe(FOYER,jour)||{dejeuner:0,diner:0,commentaire:''};openSheet('repas',{jour,dejeuner:v.dejeuner|0,diner:v.diner|0,commentaire:v.commentaire||'',menu_dejeuner:menuDe(jour,'dejeuner'),menu_diner:menuDe(jour,'diner')})}
+function viewMenus(){
+  ensureMembres();
+  const w=S.week||(S.week=mondayOf(todayD())),t=todayD(),ms=membresP(),days=[0,1,2,3,4,5,6].map(i=>addD(w,i));
+  const idx=new Map((D.presences||[]).map(p=>[p.membre+'|'+p.jour,p])),iidx=new Map((D.invites||[]).map(v=>[v.membre+'|'+v.jour,v]));
+  const fin=parseD(days[6]).toLocaleDateString('fr-FR',{day:'numeric',month:'long'});
+  const debut=parseD(w).getMonth()===parseD(days[6]).getMonth()?parseD(w).getDate():parseD(w).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+  const ligne=(d,r,l,cs)=>{const m=menuDe(d,r),n=convives(d,r,cs,iidx);
+    return `<div class="row" role="button" tabindex="0" data-act="repas" data-j="${d}"><span class="rt"><span class="rs">${l} · ${n} convive${n>1?'s':''}</span><span class="rn${m?'':' vide'}">${m?esc(m):'Ajouter un menu'}</span></span><span class="chev" aria-hidden="true">›</span></div>`};
+  return `<div class="navrow"></div><div class="ltitle">Menus</div><div class="lsub">Déjeuner et dîner de la semaine</div>
+  <div class="weeknav"><button class="iconbtn" data-act="mwk" data-d="-7" aria-label="Semaine précédente">‹</button>
+    <span class="wk-l">${debut} – ${fin}</span>
+    <button class="iconbtn" data-act="mwk" data-d="7" aria-label="Semaine suivante">›</button>
+    ${w!==mondayOf(t)?`<button class="txtbtn" data-act="wk-now">Aujourd'hui</button>`:''}</div>
+  ${days.map(d=>{const cs=ms.map(m=>[m.id,cellule(m.id,d,idx)]);return `<section class="sec"><div class="sec-h"${d===t?' style="color:var(--accent)"':''}>${esc(jourLong(d))}${d===t?" · aujourd'hui":''}</div><div class="group">${ligne(d,'dejeuner','Déjeuner',cs)}${ligne(d,'diner','Dîner',cs)}</div></section>`}).join('')}
+  <div style="height:24px"></div>`;
+}
+function openRepas(jour,menus){const v=invDe(FOYER,jour)||{dejeuner:0,diner:0,commentaire:''};openSheet('repas',{jour,menus:!!menus,dejeuner:v.dejeuner|0,diner:v.diner|0,commentaire:v.commentaire||'',menu_dejeuner:menuDe(jour,'dejeuner'),menu_diner:menuDe(jour,'diner')})}
 function presModifiee(d){return JSON.stringify([d.statut,d.periodes,d.commentaire])!==d.init}
 function savePres(d){
   saveInv(d.membre,d.jour,d.dejeuner|0,d.diner|0);
@@ -703,7 +715,7 @@ const SHEETS={
     const bloc=(r,l)=>{const lignes=ms.map(m=>{const c=cellule(m.id,d.jour),v=invDe(m.id,d.jour),ici=auRepas(c,r),ni=ici&&v?v[r]|0:0;
         return `<div class="who"><span>${esc(m.prenom)}</span><span class="rq">${c.statut==='nr'?'non renseigné':ici?'présent'+(ni?' + '+ni+' invité'+(ni>1?'s':''):''):'absent'}</span></div>`}).join('');
       const tot=convives(d.jour,r,ms.map(m=>[m.id,cellule(m.id,d.jour)]))-((invDe(FOYER,d.jour)||{})[r]|0)+(d[r]|0);
-      return `<div class="f-label">${l} · ${tot} convive${tot>1?'s':''}</div><div class="f-group"><div class="f-row full"><input id="f-menu-${r}" data-k="menu_${r}" value="${esc(d['menu_'+r]||'')}" placeholder="Menu (ex. lasagnes, salade)" aria-label="Menu du ${l.toLowerCase()}"></div>${lignes}<div class="who"><b>Invités du foyer</b>${stepN(r,d[r],'finv')}</div></div>`};
+      return `<div class="f-label">${l} · ${tot} convive${tot>1?'s':''}</div><div class="f-group">${d.menus?`<div class="f-row full"><input id="f-menu-${r}" data-k="menu_${r}" value="${esc(d['menu_'+r]||'')}" placeholder="Menu (ex. lasagnes, salade)" aria-label="Menu du ${l.toLowerCase()}"></div>`:''}${lignes}<div class="who"><b>Invités du foyer</b>${stepN(r,d[r],'finv')}</div></div>`};
     return nav('Repas')+`<div class="sh-body">
     <div class="daynav"><button class="iconbtn" data-act="repas-day" data-n="-1" aria-label="Jour précédent">‹</button><b>${esc(jourLong(d.jour))}</b><button class="iconbtn" data-act="repas-day" data-n="1" aria-label="Jour suivant">›</button></div>
     ${bloc('dejeuner','Déjeuner')}${bloc('diner','Dîner')}
@@ -894,8 +906,9 @@ const ACTS={
   portee(el){const p=S.evPending||{},a=p.action,t=p.kind==='t';appliquerPortee(el.dataset.p);closeSheet();render();toast(t?(a==='del'?'Tâche supprimée':'Tâche modifiée'):(a==='del'?'Événement supprimé':'Événement modifié'))},
   inv(el){const d=S.draft,k=el.dataset.k;d[k]=Math.max(0,Math.min(50,(d[k]|0)+ +el.dataset.n));drawSheet()},
   finv(el){const d=S.draft,k=el.dataset.k;d[k]=Math.max(0,Math.min(50,(d[k]|0)+ +el.dataset.n));drawSheet()},
-  repas(el){openRepas(el.dataset.j)},
-  'repas-day'(el){const d=S.draft;saveMenus(d.jour,d.menu_dejeuner,d.menu_diner);saveInv(FOYER,d.jour,d.dejeuner|0,d.diner|0,d.commentaire);S.dirty=true;openRepas(addD(d.jour,+el.dataset.n))},
+  repas(el){openRepas(el.dataset.j,S.tab==='menus')},
+  mwk(el){S.week=addD(S.week||mondayOf(todayD()),+el.dataset.d);render()},
+  'repas-day'(el){const d=S.draft;saveMenus(d.jour,d.menu_dejeuner,d.menu_diner);saveInv(FOYER,d.jour,d.dejeuner|0,d.diner|0,d.commentaire);S.dirty=true;openRepas(addD(d.jour,+el.dataset.n),d.menus)},
   per(el){const d=S.draft,p=el.dataset.p;d.periodes=d.periodes.includes(p)?d.periodes.filter(x=>x!==p):d.periodes.concat(p);drawSheet()},
   'pres-day'(el){const d=S.draft;if(!savePres(d))return;S.dirty=true;openPres(d.membre,addD(d.jour,+el.dataset.n))},
   'pres-reset'(){const d=S.draft;D.presences=D.presences.filter(x=>!(x.membre===d.membre&&x.jour===d.jour));save();closeSheet();render();toast('Revenu à la semaine habituelle')},

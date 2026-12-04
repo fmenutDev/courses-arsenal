@@ -96,6 +96,7 @@ Saisie : les invités d'un membre dans sa case du jour ; les invités du foyer e
 |---|---|---|
 | PL39 | Contenu | **Le menu seulement** (texte libre), pour le déjeuner et le dîner. |
 | PL40 | Saisie et affichage | Dans la fenêtre **Repas** (toucher le nombre de convives) ; un point vert sous le nombre quand un menu est saisi ; liste « Repas de la semaine » sous la grille, jour par jour avec les convives. |
+| PL43 | Retouches | **Onglet Menus** dédié (Planning · Tâches · Menus · Courses · Réglages) : la semaine jour par jour, déjeuner et dîner avec le nombre de convives, on touche pour saisir. La fenêtre Repas du planning ne garde que les convives et les invités du foyer. Légende du planning supprimée. |
 | PL41 | Menus habituels | Non pour l'instant. |
 | PL42 | Lien courses | Aucun pour l'instant (PL9). |
 
