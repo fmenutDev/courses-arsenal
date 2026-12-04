@@ -57,6 +57,7 @@ function tOcc(t: Any, from: string, to: string) {
 const silence = (hm: string, p: Any) => { const a = p.silence_debut || "22:00", b = p.silence_fin || "07:00"; if (a === b) return false; return a > b ? (hm >= a || hm < b) : (hm >= a && hm < b) };
 
 /* ---------- Envoi ---------- */
+const erreurs: string[] = [];
 async function envoyer(sub: Any, titre: string, corps: string, tag: string) {
   try {
     await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
@@ -64,7 +65,8 @@ async function envoyer(sub: Any, titre: string, corps: string, tag: string) {
     return true;
   } catch (e: Any) {
     if (e && (e.statusCode === 404 || e.statusCode === 410)) await db.from("push_abonnements").delete().eq("id", sub.id);
-    console.warn("Envoi impossible", e && e.statusCode, e && e.body);
+    const msg = `${(e && e.statusCode) || ""} ${(e && (e.body || e.message)) || e}`.trim().slice(0, 300);
+    erreurs.push(msg); console.warn("Envoi impossible", msg);
     return false;
   }
 }
@@ -115,10 +117,11 @@ Deno.serve(async (req) => {
     const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     const { data } = await db.auth.getUser(jwt);
     if (!data || !data.user) return json({ erreur: "Connexion requise" }, 401);
-    const { data: subs } = await db.from("push_abonnements").select("*").eq("user_id", data.user.id);
-    let n = 0;
+    const { data: subs, error } = await db.from("push_abonnements").select("*").eq("user_id", data.user.id);
+    if (error) return json({ envoyes: 0, abonnements: 0, erreurs: ["lecture : " + error.message] });
+    erreurs.length = 0; let n = 0;
     for (const s of subs || []) if (await envoyer(s, "Home", "Les notifications fonctionnent sur ce téléphone.", "test")) n++;
-    return json({ envoyes: n });
+    return json({ envoyes: n, abonnements: (subs || []).length, erreurs });
   }
   if (req.headers.get("x-cron-secret") !== Deno.env.get("CRON_SECRET")) return json({ erreur: "Non autorisé" }, 401);
   return json(await rappels());

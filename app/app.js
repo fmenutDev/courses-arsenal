@@ -575,6 +575,7 @@ async function remplirNotif(){
       <div class="f-row"><label for="n-sd">Silence de</label><input id="n-sd" type="time" data-npref="silence_debut" value="${esc(p.silence_debut)}"></div>
       <div class="f-row"><label for="n-sf">à</label><input id="n-sf" type="time" data-npref="silence_fin" value="${esc(p.silence_fin)}"></div></div>
       <div class="hint">Pendant la plage silencieuse, les rappels attendent sa fin. Réglages propres à ce téléphone.</div>
+      ${S.nDiag?`<div class="hint" style="color:var(--danger);user-select:text;-webkit-user-select:text">Diagnostic : ${esc(S.nDiag)}</div>`:''}
       <div class="group" style="margin-top:10px"><button class="addq" data-act="n-test"><span class="plus">↗</span><span>Envoyer une notification d'essai</span></button>
       <button class="addq" data-act="n-off" style="color:var(--danger)"><span class="plus">×</span><span>Désactiver sur ce téléphone</span></button></div>`}
   el.innerHTML=h;
@@ -1017,7 +1018,8 @@ const ACTS={
       const j=sub.toJSON();await Store.pushSave({id:await empreinte(sub.endpoint),membre_id:m,endpoint:sub.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,prefs:PREFS0});
       toast('Rappels activés sur ce téléphone')}catch(x){console.warn(x);toast("L'activation a échoué. Réessayez.")}finally{remplirNotif()}},
   async 'n-off'(){const e=S.notif;try{if(e&&e.sub)await e.sub.unsubscribe();if(e&&e.id)await Store.pushDelete(e.id);toast('Rappels désactivés sur ce téléphone')}catch(x){toast('La désactivation a échoué.')}remplirNotif()},
-  async 'n-test'(){toast('Envoi…');try{const r=await Store.pushTest();toast(r&&r.envoyes?'Notification envoyée':'Aucun téléphone abonné')}catch(x){toast("L'envoi d'essai a échoué (fonction non installée ?)")}},
+  async 'n-test'(){toast('Envoi…');try{const r=await Store.pushTest()||{};S.nDiag=r.envoyes?'':`Abonnements trouvés : ${r.abonnements??'?'}. ${(r.erreurs||[]).join(' / ')||'Aucun détail.'}`;
+      toast(r.envoyes?'Notification envoyée':'Envoi impossible : voir le détail');remplirNotif()}catch(x){S.nDiag='Appel de la fonction impossible : '+String(x&&x.message||x);toast("L'envoi d'essai a échoué");remplirNotif()}},
   'n-pref'(el){pushMaj({prefs:{[el.dataset.k]:el.dataset.v==='1'}})},
   'set-prenom'(){openSheet('prenom',{nom:Store.prenom()})},
   'copy-code'(){const c=(Store.profile()||{}).code||'';const sel=()=>{const r=document.createRange();r.selectNodeContents($('code'));const s=getSelection();s.removeAllRanges();s.addRange(r)};
