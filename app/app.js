@@ -2,6 +2,7 @@ const UNIVERS={alimentaire:{nom:'Alimentaire',c:'--u-alim'},entretien:{nom:'Entr
 const UNITES=['unité','kg','g','filet','pack','bouteille','litre','boîte','sachet'];
 const CHECK='<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.3 5.8 10 11 4"/></svg>';
 let BASE=null,D=null;
+const VERSION_APP='15';
 const COURSES=['listes','type','magasin','imprimer'];
 const S={tab:'planning',pview:null,week:null,lastC:'listes',lid:null,mode:'catalogue',q:'',u:'tout',open:new Set(),sheet:null,draft:null,armed:false,shop:null,pick:null,hide:false,plid:null,popt:{blank:true}};
 
@@ -622,6 +623,7 @@ function viewReglages(){
   <section class="sec"><div class="sec-h">Membres</div><div class="group" id="members"><div class="row ro"><span class="rs">Chargement…</span></div></div></section>
   <section class="sec"><div class="sec-h">Synchronisation</div><div class="group">
     <button class="addq" data-act="sync-now"><span class="plus">↻</span><span>Synchroniser maintenant</span></button></div></section>
+  <div class="foot">Home · version ${VERSION_APP}</div>
   <section class="sec"><button class="del" data-act="logout" style="margin-top:0">${S.armed==='logout'?(Store.pending()?'Des modifications ne sont pas envoyées. Confirmer ?':'Confirmer la déconnexion'):'Se déconnecter'}</button></section>
   <div style="height:24px"></div>`;
 }
