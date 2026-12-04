@@ -239,6 +239,17 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .row.hist{align-items:flex-start}
 .pinv{position:absolute;bottom:-4px;right:-4px;min-width:17px;height:17px;padding:0 3px;border-radius:9px;background:var(--fg);color:var(--bg);font-size:10px;font-weight:700;display:grid;place-items:center;font-style:normal}
 button.pg-c{width:100%;border-radius:6px}
+.ptask{position:absolute;top:-5px;left:-5px;min-width:17px;height:17px;padding:0 3px;border-radius:9px;background:var(--u-entr);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center;font-style:normal;z-index:1}
+.ptask.late{background:var(--danger)}
+.row.task{align-items:center}
+.row.task .rt{cursor:pointer}
+.row.task.done .rn{color:var(--fg2);text-decoration:line-through}
+.row.late .rs{color:var(--danger)}
+.tparts{display:flex;gap:5px;flex:none;flex-wrap:wrap;justify-content:flex-end;max-width:45%}
+.tp{width:32px;height:32px;border-radius:16px;border:1.5px solid var(--fg3);font-size:13px;font-weight:600;display:grid;place-items:center;color:var(--fg2)}
+.tp.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.tp svg{width:14px;height:14px}
+.tag.red{background:color-mix(in srgb,var(--danger) 15%,transparent);color:var(--danger)}
 .evbar{width:4px;align-self:stretch;border-radius:2px;flex:none;margin:4px 0}
 .rep{color:var(--fg3);font-size:13px}
 .ev-dots{display:flex;gap:2px;justify-content:center;flex-wrap:wrap;max-width:30px;min-height:9px;margin:0 auto}

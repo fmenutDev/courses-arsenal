@@ -281,6 +281,19 @@ function decrire(h){
   const r=h.apres||h.avant||{};
   if(h.tbl==='presences')return`${prenomOf(r.membre_id)} · ${jourCourt(r.jour)} : ${libPres(h.avant)} → ${libPres(h.apres)}`;
   if(h.tbl==='modeles')return`Semaine habituelle de ${prenomOf(r.membre_id)}, à partir du ${jourCourt(r.depuis)}${h.apres?'':' (retirée)'}`;
+  if(h.tbl==='taches'){const a=h.avant,b=h.apres,ti=(b||a).titre;
+    if(!a)return`Tâche ajoutée : ${ti} (${jourCourt(b.echeance)})`;
+    if(!b)return`Tâche supprimée : ${ti}`;
+    if(JSON.stringify(a.faits)!==JSON.stringify(b.faits)){const fa=a.faits||{},fb=b.faits||{};
+      for(const d of new Set([...Object.keys(fa),...Object.keys(fb)]))for(const m of new Set([...Object.keys(fa[d]||{}),...Object.keys(fb[d]||{})])){
+        const x=(fa[d]||{})[m],y=(fb[d]||{})[m],qui=m==='_'?'':' par '+prenomOf(m);
+        if(!x&&y)return`Tâche faite${qui} : ${ti} (${jourCourt(d)})`;if(x&&!y)return`Tâche remise à faire${qui} : ${ti} (${jourCourt(d)})`}}
+    const sans=o=>JSON.stringify({...o,exceptions:0,faits:0});
+    if(sans(a)===sans(b)){const k=Object.keys(b.exceptions||{}).find(x=>JSON.stringify((a.exceptions||{})[x])!==JSON.stringify(b.exceptions[x])),v=k&&b.exceptions[k];
+      if(v==='annule')return`Date supprimée : ${ti} (${jourCourt(k)})`;if(v&&v.date)return`Tâche reportée : ${ti} (${jourCourt(k)} → ${jourCourt(v.date)})`;return`Tâche modifiée pour le ${k?jourCourt(k):'jour choisi'} : ${ti}`}
+    if(a.echeance!==b.echeance&&sans({...a,echeance:0})===sans({...b,echeance:0}))return`Tâche reportée : ${ti} (${jourCourt(a.echeance)} → ${jourCourt(b.echeance)})`;
+    if(JSON.stringify(a.responsables)!==JSON.stringify(b.responsables))return`Tâche réattribuée : ${ti} (${(b.responsables||[]).map(prenomOf).join(', ')||'à attribuer'})`;
+    return`Tâche modifiée : ${ti}`}
   if(h.tbl==='evenements'){const a=h.avant,b=h.apres,ti=(b||a).titre;
     if(!a)return`Événement ajouté : ${ti} (${jourCourt(b.debut)})`;
     if(!b)return`Événement supprimé : ${ti}`;
@@ -309,7 +322,9 @@ function histRow(h){
 }
 function viewPlanning(){
   ensureMembres();
+  if(S.pview==='taches')return viewTaches();
   const w=S.week||(S.week=mondayOf(todayD())),days=[0,1,2,3,4,5,6].map(i=>addD(w,i)),t=todayD(),ms=membresP();
+  const tocc=(D.taches||[]).flatMap(x=>tOcc(x,w,addD(w,6))).filter(oc=>!fini(oc));
   const idx=new Map((D.presences||[]).map(p=>[p.membre+'|'+p.jour,p])),iidx=new Map((D.invites||[]).map(v=>[v.membre+'|'+v.jour,v]));
   const fin=parseD(days[6]).toLocaleDateString('fr-FR',{day:'numeric',month:'long'});
   const debut=parseD(w).getMonth()===parseD(days[6]).getMonth()?parseD(w).getDate():parseD(w).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
@@ -319,7 +334,7 @@ function viewPlanning(){
     g+=`<div class="pg-n">${esc(m.prenom)}</div>`;
     for(const d of days){const c=cellule(m.id,d,idx),iv=iidx.get(m.id+'|'+d),ni=iv?Math.max(iv.dejeuner|0,iv.diner|0):0;(cells[d]=cells[d]||[]).push([m.id,c]);
       const glyph=c.statut==='present'?CHECK:c.statut==='absent'?'–':c.statut==='partiel'?glyphPartiel(c.periodes):'';
-      g+=`<button class="pc st-${c.statut}${c.src==='saisie'?' ex':''}${c.commentaire?' cm':''}${d===t?' today':''}" data-act="pres" data-m="${esc(m.id)}" data-j="${d}" aria-label="${esc(m.prenom)}, ${esc(jourLong(d))} : ${esc(libPres(c.statut==='nr'?{statut:'nr'}:c))}${ni?', avec '+ni+' invité'+(ni>1?'s':''):''}">${glyph}${ni?`<i class="pinv">+${ni}</i>`:''}</button>`}
+      g+=`<button class="pc st-${c.statut}${c.src==='saisie'?' ex':''}${c.commentaire?' cm':''}${d===t?' today':''}" data-act="pres" data-m="${esc(m.id)}" data-j="${d}" aria-label="${esc(m.prenom)}, ${esc(jourLong(d))} : ${esc(libPres(c.statut==='nr'?{statut:'nr'}:c))}${ni?', avec '+ni+' invité'+(ni>1?'s':''):''}">${glyph}${ni?`<i class="pinv">+${ni}</i>`:''}${(()=>{const n=tocc.filter(oc=>oc.jour===d&&(oc.o.responsables||[]).includes(m.id)&&!faitPar(oc,m.id)).length;return n?`<i class="ptask${d<t?' late':''}" data-act="taches-de" data-m="${esc(m.id)}" data-j="${d}" role="button" aria-label="${n} tâche${n>1?'s':''}">${n}</i>`:''})()}</button>`}
   }
   const ocs=occSemaine(w);
   g+=`<div class="pg-n pg-r">Évén.</div>`+days.map(d=>{const l=ocs.filter(o=>o.date<=d&&o.fin>=d);
@@ -331,7 +346,7 @@ function viewPlanning(){
     }
   }
   g+='</div>';
-  return `<div class="navrow"><div class="r"><button class="iconbtn" data-act="ev-new" aria-label="Ajouter un événement">${plusIcon}</button></div></div>
+  return `<div class="navrow">${(()=>{const n=tachesEnAttente();return `<button class="txtbtn" data-act="taches">Tâches${n?` <span class="tag red">${n}</span>`:''}</button>`})()}<div class="r"><button class="iconbtn" data-act="ev-new" aria-label="Ajouter un événement">${plusIcon}</button></div></div>
   <div class="ltitle">Planning</div><div class="lsub">Présences de la semaine${Store.isShared()?` · <span class="sync">${esc(Store.statusText())}</span>`:''}</div>
   <div class="weeknav"><button class="iconbtn" data-act="wk" data-d="-7" aria-label="Semaine précédente">‹</button>
     <span class="wk-l">${debut} – ${fin}</span>
@@ -433,30 +448,79 @@ function evChamps(d){
 }
 const SIMPLE=['titre','categorie','journee','heure_debut','heure_fin','lieu','description','membres'];
 function premiereOccDepuis(ev,jour){const oc=occurrences(ev,jour,addD(jour,800))[0];return oc?oc.date:null}
-function couper(ev,a,F){ // la série s'arrête la veille de « a » ; une nouvelle série reprend à partir de « a »
-  const ex=Object.fromEntries(Object.entries(ev.exceptions||{}).filter(([k])=>k>=a));
-  ev.recurrence={...(ev.recurrence||{}),jusqu:addD(a,-1)};
-  ev.exceptions=Object.fromEntries(Object.entries(ev.exceptions||{}).filter(([k])=>k<a));
-  D.evenements.push({id:uid(),...F,exceptions:ex});
+const TSIMPLE=['titre','categorie','heure','responsables','obligatoire','urgente','description'];
+const cfgPortee=k=>k==='t'?{arr:'taches',simple:TSIMPLE,move:true,nom:'Cette tâche'}:{arr:'evenements',simple:SIMPLE,move:false,nom:'Cet événement'};
+function couper(ev,a,F,arr){ // la série s'arrête la veille de « a » ; une nouvelle série reprend à partir de « a »
+  const apres=o=>Object.fromEntries(Object.entries(o||{}).filter(([k])=>k>=a)),avant=o=>Object.fromEntries(Object.entries(o||{}).filter(([k])=>k<a));
+  const nv={id:uid(),...F,exceptions:apres(ev.exceptions)};if(ev.faits){nv.faits=apres(ev.faits);ev.faits=avant(ev.faits)}
+  ev.recurrence={...(ev.recurrence||{}),jusqu:addD(a,-1)};ev.exceptions=avant(ev.exceptions);
+  D[arr||'evenements'].push(nv);
 }
 function appliquerPortee(portee){
-  const p=S.evPending,ev=evDe(p.id);if(!ev)return;const F=p.F,occ=p.occ;
+  const p=S.evPending,c=cfgPortee(p.kind),list=D[c.arr],ev=list.find(x=>x.id===p.id);if(!ev)return;const F=p.F,occ=p.occ;
   if(p.action==='save'){
     if(portee==='one'){
-      if(F.debut!==occ||F.fin!==addD(occ,diffD(ev.debut,ev.fin))||repetKey(F.recurrence)!==repetKey(ev.recurrence)){
-        ev.exceptions={...(ev.exceptions||{}),[occ]:'annule'};D.evenements.push({id:uid(),...F,recurrence:{freq:'none'},exceptions:{}});
-      }else{const o={};for(const k of SIMPLE)o[k]=F[k];ev.exceptions={...(ev.exceptions||{}),[occ]:o}}
-    }else if(portee==='next'){if(occ<=ev.debut)Object.assign(ev,F);else couper(ev,occ,F)}
+      const moved=F.debut!==occ,rep=repetKey(F.recurrence)!==repetKey(ev.recurrence),dur=!c.move&&F.fin!==addD(occ,diffD(ev.debut,ev.fin));
+      if(rep||(moved&&!c.move)||dur){ev.exceptions={...(ev.exceptions||{}),[occ]:'annule'};list.push({id:uid(),...F,recurrence:{freq:'none'},exceptions:{},...(c.move?{faits:{}}:{})})}
+      else{const o={};for(const k of c.simple)o[k]=F[k];if(c.move&&moved)o.date=F.debut;ev.exceptions={...(ev.exceptions||{}),[occ]:o}}
+    }else if(portee==='next'){if(occ<=ev.debut)Object.assign(ev,F);else couper(ev,occ,F,c.arr)}
     else{const a=ev.debut<todayD()?premiereOccDepuis(ev,todayD()):ev.debut;
       const G={...F,debut:occ===ev.debut?F.debut:ev.debut,fin:addD(occ===ev.debut?F.debut:ev.debut,diffD(F.debut,F.fin))};
-      if(!a||a<=ev.debut)Object.assign(ev,G);else couper(ev,a,{...G,debut:a,fin:addD(a,diffD(F.debut,F.fin))})}
+      if(!a||a<=ev.debut)Object.assign(ev,G);else couper(ev,a,{...G,debut:a,fin:addD(a,diffD(F.debut,F.fin))},c.arr)}
   }else{
     if(portee==='one')ev.exceptions={...(ev.exceptions||{}),[occ]:'annule'};
-    else if(portee==='next'){if(occ<=ev.debut)D.evenements=D.evenements.filter(e=>e!==ev);else ev.recurrence={...ev.recurrence,jusqu:addD(occ,-1)}}
-    else{if(ev.debut<todayD())ev.recurrence={...ev.recurrence,jusqu:addD(todayD(),-1)};else D.evenements=D.evenements.filter(e=>e!==ev)}
+    else if(portee==='next'){if(occ<=ev.debut)D[c.arr]=list.filter(e=>e!==ev);else ev.recurrence={...ev.recurrence,jusqu:addD(occ,-1)}}
+    else{if(ev.debut<todayD())ev.recurrence={...ev.recurrence,jusqu:addD(todayD(),-1)};else D[c.arr]=list.filter(e=>e!==ev)}
   }
   S.evPending=null;save();
 }
+
+/* ---------- Planning familial : tâches ---------- */
+const TCATS=[['menage','Ménage et entretien','#1D9E75'],['courses','Courses','#378ADD'],['cuisine','Cuisine','#E08A1E'],['linge','Linge','#7F77DD'],['quotidien','Vie quotidienne','#D4537E'],['organisation','Organisation familiale','#7A7873']];
+const tcatOf=k=>TCATS.find(c=>c[0]===k)||TCATS[0];
+const tacheDe=id=>(D.taches||[]).find(t=>t.id===id);
+function tOcc(t,from,to){return occurrences({...t,fin:t.debut},addD(from,-90),addD(to,90)).map(oc=>({...oc,jour:oc.o.date||oc.date})).filter(oc=>oc.jour>=from&&oc.jour<=to)}
+const partsDe=o=>o.responsables&&o.responsables.length?o.responsables:['_'];
+const faitPar=(oc,m)=>((oc.ev.faits||{})[oc.date]||{})[m];
+const fini=oc=>partsDe(oc.o).every(m=>faitPar(oc,m));
+const enRetard=oc=>oc.o.obligatoire!==false&&!fini(oc)&&oc.jour<todayD();
+function tachesEnAttente(){const t=todayD();return (D.taches||[]).flatMap(x=>tOcc(x,addD(t,-60),t)).filter(oc=>!fini(oc)&&(oc.jour===t||enRetard(oc))).length}
+function tRow(oc){
+  const o=oc.o,c=tcatOf(o.categorie),late=enRetard(oc),ps=partsDe(o);
+  const tags=(o.urgente?'<span class="tag red">urgent</span>':'')+(late?'<span class="tag red">en retard</span>':'')+(o.obligatoire===false?'<span class="tag">facultative</span>':'')+(!(o.responsables||[]).length?'<span class="tag warn">à attribuer</span>':'');
+  const qui=(o.responsables||[]).length?o.responsables.map(prenomOf).join(', '):'Personne';
+  const parts=ps.map(m=>{const f=faitPar(oc,m),nom=m==='_'?'':prenomOf(m);
+    return `<button class="tp${f?' on':''}" data-act="t-fait" data-id="${esc(oc.ev.id)}" data-d="${oc.date}" data-m="${esc(m)}" aria-pressed="${!!f}" aria-label="${m==='_'?'Tâche faite':esc(nom)+' : fait'}">${f?CHECK:esc(m==='_'?'':nom[0]||'?')}</button>`}).join('');
+  return `<div class="row task${late?' late':''}${fini(oc)?' done':''}"><span class="evbar" style="background:${c[2]}"></span>
+    <span class="rt" role="button" tabindex="0" data-act="t-open" data-id="${esc(oc.ev.id)}" data-d="${oc.date}"><span class="rn wrap">${esc(o.titre)}${repetKey(oc.ev.recurrence)!=='none'?' <span class="rep" aria-label="se répète">↻</span>':''}${tags}</span>
+    <span class="rs">${o.heure?esc(o.heure)+' · ':''}${esc(qui)}${oc.jour!==oc.date?' · reportée du '+esc(jourCourt(oc.date)):''}</span></span><span class="tparts">${parts}</span></div>`;
+}
+function viewTaches(){
+  const f=S.tf||(S.tf={m:'',done:false,j:null}),t=todayD(),ms=membresP();
+  const from=f.j||addD(t,f.done?-30:-60),to=f.j||addD(t,f.done?0:14);
+  let ocs=(D.taches||[]).flatMap(x=>tOcc(x,from,to));
+  if(f.m)ocs=ocs.filter(oc=>f.m==='_'?!(oc.o.responsables||[]).length:(oc.o.responsables||[]).includes(f.m));
+  ocs=ocs.filter(oc=>f.done?fini(oc):!fini(oc)).sort((a,b)=>a.jour.localeCompare(b.jour)||(b.o.urgente-a.o.urgente)||String(a.o.heure||'99').localeCompare(String(b.o.heure||'99')));
+  const groupes=new Map();for(const oc of ocs){const g=!f.done&&oc.jour<t?'En retard':oc.jour===t?"Aujourd'hui":oc.jour===addD(t,1)?'Demain':jourLong(oc.jour);(groupes.get(g)||groupes.set(g,[]).get(g)).push(oc)}
+  const chip=(v,l)=>`<button class="chip" data-act="tf-m" data-m="${esc(v)}" aria-pressed="${f.m===v}">${esc(l)}</button>`;
+  return `<div class="navrow"><button class="back" data-act="t-back"><svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg> Planning</button>
+    <div class="r"><button class="iconbtn" data-act="t-new" aria-label="Ajouter une tâche">${plusIcon}</button></div></div>
+  <div class="ltitle">Tâches</div><div class="lsub">${f.j?'Le '+esc(jourLong(f.j).toLowerCase())+' · <button class="txtbtn" style="font-size:13px" data-act="tf-j">voir tous les jours</button>':f.done?'Terminées ces 30 derniers jours':'En retard et 15 prochains jours'}</div>
+  <div class="chips">${chip('','Tous')}${ms.map(m=>chip(m.id,m.prenom)).join('')}${chip('_','À attribuer')}</div>
+  <div class="segw" style="padding-top:10px"><div class="seg" role="group" aria-label="État"><button data-act="tf-done" data-v="" aria-pressed="${!f.done}">À faire</button><button data-act="tf-done" data-v="1" aria-pressed="${f.done}">Terminées</button></div></div>
+  ${groupes.size?[...groupes].map(([g,l])=>`<section class="sec"><div class="sec-h"${g==='En retard'?' style="color:var(--danger)"':''}>${esc(g)}</div><div class="group">${l.map(tRow).join('')}</div></section>`).join('')
+    :`<section class="sec"><div class="emptycard">${f.done?'Aucune tâche terminée sur cette période.':'Rien à faire. Touchez + pour ajouter une tâche.'}</div></section>`}
+  <div style="height:24px"></div>`;
+}
+function tDraft(oc){
+  const f=S.tf||{};
+  if(!oc)return{id:'',occ:null,titre:'',categorie:'menage',debut:f.j||todayD(),heure:'',responsables:f.m&&f.m!=='_'?[f.m]:[],obligatoire:true,urgente:false,description:'',repet:'none',jours:[],jusqu:''};
+  const o=oc.o,r=oc.ev.recurrence||{freq:'none'};
+  return{id:oc.ev.id,occ:oc.date,titre:o.titre,categorie:o.categorie,debut:oc.jour,heure:o.heure||'',responsables:[...(o.responsables||[])],obligatoire:o.obligatoire!==false,urgente:!!o.urgente,
+    description:o.description||'',repet:repetKey(r),jours:[...(r.jours||[])],jusqu:r.jusqu||''};
+}
+function tChamps(d){const r=evChamps({...d,fin:d.debut,journee:true,lieu:'',membres:[]}).recurrence;
+  return{titre:d.titre.trim(),categorie:d.categorie,debut:d.debut,fin:d.debut,heure:d.heure||'',responsables:[...d.responsables],obligatoire:d.obligatoire,urgente:d.urgente,description:(d.description||'').trim(),recurrence:r}}
 
 /* Réglages */
 function membresSection(){ensureMembres();return `<section class="sec"><div class="sec-h">Membres du planning</div><div class="group">${membresP().map(m=>`<div class="row" role="button" tabindex="0" data-act="membre-edit" data-id="${esc(m.id)}"><span class="th" style="--u:var(--accent)">${esc(m.prenom[0]||'?')}</span><span class="rt"><span class="rn">${esc(m.prenom)}</span></span><span class="chev" aria-hidden="true">›</span></div>`).join('')}
@@ -668,11 +732,37 @@ const SHEETS={
     <div class="f-err" id="f-err"></div>
     ${ev&&repetKey(ev.recurrence)!=='none'?'<div class="hint">Cet événement se répète : en enregistrant, vous choisirez si le changement vaut pour ce jour, les suivants ou toute la série.</div>':''}
     ${d.id?`<button class="del${S.armed?' armed':''}" data-act="ev-del">${S.armed?'Confirmer la suppression':"Supprimer l'événement"}</button>`:''}</div>`},
-  portee(){const p=S.evPending||{},act=p.action==='del';return `<div class="acts"><div class="cap">Cet événement se répète. ${act?'Supprimer':'Appliquer le changement'}…</div>
+  portee(){const p=S.evPending||{},act=p.action==='del';return `<div class="acts"><div class="cap">${cfgPortee(p.kind).nom} se répète. ${act?'Supprimer':'Appliquer le changement'}…</div>
     <button data-act="portee" data-p="one">Seulement le ${esc(jourCourt(p.occ||todayD()))}</button>
     <button data-act="portee" data-p="next">Le ${esc(jourCourt(p.occ||todayD()))} et les suivants</button>
     <button data-act="portee" data-p="serie">Toute la série<br><small style="font-size:12px;color:var(--fg2)">les dates passées ne changent pas</small></button></div>
     <div class="acts"><button class="bold" data-act="sh-cancel">Annuler</button></div>`},
+  tache(){const d=S.draft,ms=membresP(),rec=d.repet!=='none',t=d.id&&tacheDe(d.id),oc=t&&d.occ?{ev:t,date:d.occ,o:t}:null;
+    const chip=(on,act,attr,l)=>`<button class="chip2" data-act="${act}" ${attr} aria-pressed="${on}">${l}</button>`;
+    const faits=oc?Object.entries((t.faits||{})[d.occ]||{}).map(([m,v])=>`${m==='_'?'Faite':prenomOf(m)} par ${esc(v.par)} (${esc(quandTxt(v.quand))})`):[];
+    return nav(d.id?'Tâche':'Nouvelle tâche')+`<div class="sh-body">
+    <div class="f-group" style="margin-top:6px">
+      <div class="f-row full"><input id="f-nom" data-k="titre" data-focus value="${esc(d.titre)}" placeholder="Titre (ex. Sortir les poubelles)" aria-label="Titre"></div>
+      <div class="f-row sel"><label for="f-tcat">Catégorie</label><select id="f-tcat" data-k="categorie">${TCATS.map(c=>`<option value="${c[0]}"${c[0]===d.categorie?' selected':''}>${c[1]}</option>`).join('')}</select></div>
+      <div class="f-row"><label for="f-tdeb">À faire le</label><input id="f-tdeb" type="date" data-k="debut" value="${d.debut}"></div>
+      <div class="f-row"><label for="f-th">Avant</label><input id="f-th" type="time" data-k="heure" value="${d.heure}" aria-label="Heure limite (facultatif)"></div></div>
+    <div class="f-label">Qui s'en charge</div>
+    <div class="chips2">${chip(!d.responsables.length,'tm','data-m=""','À attribuer')}${ms.map(m=>chip(d.responsables.includes(m.id),'tm',`data-m="${esc(m.id)}"`,esc(m.prenom))).join('')}</div>
+    ${d.responsables.length>1?'<div class="hint">Tâche collective : chacun coche sa part ; elle est terminée quand tous l\'ont fait.</div>':''}
+    <div class="f-label">Type</div>
+    <div class="seg" role="group" aria-label="Type"><button data-act="set" data-k="obligatoire" data-v="1" aria-pressed="${d.obligatoire}">Obligatoire</button><button data-act="set" data-k="obligatoire" data-v="" aria-pressed="${!d.obligatoire}">Facultative</button></div>
+    <div class="seg" role="group" aria-label="Urgence" style="margin-top:8px"><button data-act="set" data-k="urgente" data-v="" aria-pressed="${!d.urgente}">Normale</button><button data-act="set" data-k="urgente" data-v="1" aria-pressed="${d.urgente}">Urgente</button></div>
+    <div class="hint">Une tâche facultative n'est jamais « en retard ».</div>
+    <div class="f-label">Répétition</div>
+    <div class="f-group"><div class="f-row sel"><label for="f-trep">Se répète</label><select id="f-trep" data-k="repet" data-redraw>${REPET.map(r=>`<option value="${r[0]}"${r[0]===d.repet?' selected':''}>${r[1]}</option>`).join('')}</select></div>
+      ${rec?`<div class="f-row"><label for="f-tjq">Jusqu'au</label><input id="f-tjq" type="date" data-k="jusqu" min="${d.debut}" value="${d.jusqu}"></div>`:''}</div>
+    ${d.repet==='weekly'||d.repet==='biweekly'?`<div class="chips2">${JNOM.map((n,i)=>chip((d.jours.length?d.jours:[dowOf(d.debut)]).includes(i+1),'evj',`data-j="${i+1}"`,n.slice(0,3)+'.')).join('')}</div>`:''}
+    <div class="f-label">Détails</div>
+    <div class="f-group"><div class="f-row"><textarea id="f-com" data-k="description" placeholder="Précisions, matériel…" aria-label="Description">${esc(d.description)}</textarea></div></div>
+    ${faits.length?`<div class="hint">${faits.join('<br>')}</div>`:''}
+    <div class="f-err" id="f-err"></div>
+    ${t&&repetKey(t.recurrence)!=='none'?'<div class="hint">Cette tâche se répète : en enregistrant, vous choisirez si le changement vaut pour ce jour, les suivants ou toute la série.</div>':''}
+    ${d.id?`<button class="del${S.armed?' armed':''}" data-act="t-del">${S.armed?'Confirmer la suppression':'Supprimer la tâche'}</button>`:''}</div>`},
   mpick(){return `<div class="acts"><div class="cap">Semaine habituelle de…</div>${membresP().map(m=>`<button data-act="modele-open" data-m="${esc(m.id)}">${esc(m.prenom)}</button>`).join('')}</div>
     <div class="acts"><button class="bold" data-act="sh-cancel">Annuler</button></div>`},
   modele(){const d=S.draft;return nav('Semaine de '+prenomOf(d.membre),'Enregistrer')+`<div class="sh-body">
@@ -723,6 +813,16 @@ const COMMIT={
   async prenom(){if(!needName())return;try{await Store.setPrenom(S.draft.nom.trim());closeSheet();render();toast('Prénom modifié')}catch(e){$('f-err').textContent=gateMsg(e)}},
   pres(){if(savePres(S.draft)){closeSheet();render()}},
   evjour(){closeSheet()},
+  tache(){const d=S.draft,e=$('f-err');
+    if(!d.titre.trim()){e.textContent='Donnez un titre';$('f-nom').focus();return}
+    if(!d.debut){e.textContent='Choisissez une date';return}
+    if(d.jusqu&&d.jusqu<d.debut){e.textContent='La fin de la répétition est avant la date';return}
+    const F=tChamps(d);
+    if(!d.id){D.taches.push({id:uid(),...F,exceptions:{},faits:{}});save();closeSheet();render();toast('Tâche ajoutée');return}
+    const t=tacheDe(d.id);if(!t){closeSheet();return}
+    if(repetKey(t.recurrence)==='none'&&repetKey(F.recurrence)==='none'){if(F.debut!==t.debut&&t.faits&&t.faits[t.debut]){t.faits={[F.debut]:t.faits[t.debut]}}Object.assign(t,F);save();closeSheet();render();toast('Tâche modifiée');return}
+    if(repetKey(t.recurrence)==='none'){Object.assign(t,F);save();closeSheet();render();toast('Tâche modifiée');return}
+    S.evPending={kind:'t',action:'save',id:t.id,occ:d.occ,F};closeSheet();setTimeout(()=>openSheet('portee',{}),220)},
   evt(){const d=S.draft,e=$('f-err');
     if(!d.titre.trim()){e.textContent='Donnez un titre';$('f-nom').focus();return}
     if(!d.debut){e.textContent='Choisissez une date';return}
@@ -754,12 +854,28 @@ const COMMIT={
 const ACTS={
   tab(el){const t=el.dataset.t;S.armed=false;
     go(()=>{if(t==='courses'){if(COURSES.includes(S.tab)){S.lid=null;if(S.tab==='imprimer')S.plid=null}else S.tab=S.lastC||'listes'}
-      else{if(S.tab===t&&t==='planning')S.week=null;if(S.tab===t&&t==='reglages')S.rview=null;S.tab=t}S.q='';S.u='tout'})},
+      else{if(S.tab===t&&t==='planning'){S.week=null;S.pview=null}if(S.tab===t&&t==='reglages')S.rview=null;S.tab=t}S.q='';S.u='tout'})},
   ctab(el){S.armed=false;go(()=>{S.tab=el.dataset.c;S.q='';S.u='tout'})},
   wk(el){S.week=addD(S.week,+el.dataset.d);render()},
   'wk-now'(){S.week=mondayOf(todayD());render()},
   pres(el){openPres(el.dataset.m,el.dataset.j)},
   'ev-new'(el){S.evDay=el.dataset.j||null;const was=!!S.sheet;if(was)closeSheet();setTimeout(()=>{openSheet('evt',evDraft(null));S.evDay=null},was?220:0)},
+  taches(){go(()=>{S.pview='taches';S.tf={m:'',done:false,j:null}})},
+  'taches-de'(el){go(()=>{S.pview='taches';S.tf={m:el.dataset.m,done:false,j:el.dataset.j}})},
+  't-back'(){go(()=>{S.pview=null})},
+  'tf-m'(el){S.tf.m=el.dataset.m;render()},
+  'tf-done'(el){S.tf.done=el.dataset.v==='1';render()},
+  'tf-j'(){S.tf.j=null;render()},
+  't-new'(){openSheet('tache',tDraft(null))},
+  't-open'(el){const t=tacheDe(el.dataset.id),d=el.dataset.d;if(!t)return;const oc=tOcc(t,addD(d,-400),addD(d,400)).find(o=>o.date===d);if(oc)openSheet('tache',tDraft(oc))},
+  't-fait'(el){const t=tacheDe(el.dataset.id);if(!t)return;const d=el.dataset.d,m=el.dataset.m,f={...(t.faits||{})},j={...(f[d]||{})};
+    if(j[m])delete j[m];else j[m]={par:Store.prenom()||'Vous',quand:new Date().toISOString()};
+    if(Object.keys(j).length)f[d]=j;else delete f[d];t.faits=f;save();
+    try{navigator.vibrate&&navigator.vibrate(8)}catch(e){}const sc=$('scroll'),y=sc.scrollTop;render();sc.scrollTop=y},
+  tm(el){const d=S.draft,m=el.dataset.m;d.responsables=!m?[]:d.responsables.includes(m)?d.responsables.filter(x=>x!==m):d.responsables.concat(m);drawSheet()},
+  't-del'(){if(!S.armed){S.armed=true;drawSheet();return}const d=S.draft,t=tacheDe(d.id);if(!t){closeSheet();return}
+    if(repetKey(t.recurrence)==='none'){D.taches=D.taches.filter(x=>x!==t);save();closeSheet();render();toast('Tâche supprimée');return}
+    S.evPending={kind:'t',action:'del',id:t.id,occ:d.occ};closeSheet();setTimeout(()=>openSheet('portee',{}),220)},
   'ev-day'(el){openSheet('evjour',{jour:el.dataset.j})},
   'ev-open'(el){const ev=evDe(el.dataset.id),d=el.dataset.d;if(!ev)return;const oc=occurrences(ev,d,d).find(o=>o.date===d)||occurrences(ev,d,d)[0];if(!oc)return;
     const was=!!S.sheet;if(was)closeSheet();setTimeout(()=>openSheet('evt',evDraft(oc)),was?220:0)},
@@ -768,7 +884,7 @@ const ACTS={
   'ev-del'(){if(!S.armed){S.armed=true;drawSheet();return}const d=S.draft,ev=evDe(d.id);if(!ev){closeSheet();return}
     if(repetKey(ev.recurrence)==='none'){D.evenements=D.evenements.filter(e=>e!==ev);save();closeSheet();render();toast('Événement supprimé');return}
     S.evPending={action:'del',id:ev.id,occ:d.occ};closeSheet();setTimeout(()=>openSheet('portee',{}),220)},
-  portee(el){const a=(S.evPending||{}).action;appliquerPortee(el.dataset.p);closeSheet();render();toast(a==='del'?'Événement supprimé':'Événement modifié')},
+  portee(el){const p=S.evPending||{},a=p.action,t=p.kind==='t';appliquerPortee(el.dataset.p);closeSheet();render();toast(t?(a==='del'?'Tâche supprimée':'Tâche modifiée'):(a==='del'?'Événement supprimé':'Événement modifié'))},
   inv(el){const d=S.draft,k=el.dataset.k;d[k]=Math.max(0,Math.min(50,(d[k]|0)+ +el.dataset.n));drawSheet()},
   finv(el){const d=S.draft,k=el.dataset.k;d[k]=Math.max(0,Math.min(50,(d[k]|0)+ +el.dataset.n));drawSheet()},
   repas(el){openRepas(el.dataset.j)},

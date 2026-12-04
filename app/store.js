@@ -16,7 +16,7 @@ const Store = (() => {
   let db = emptyDb(), base = {}, out = {}, seen = null, undoOf = null;
   let status = 'ok', flushing = false, channel = null, timer = null;
 
-  function emptyDb() { return { articles: [], listes: [], membres: [], presences: [], modeles: [], invites: [], evenements: [], historique: [] } }
+  function emptyDb() { return { articles: [], listes: [], membres: [], presences: [], modeles: [], invites: [], evenements: [], taches: [], historique: [] } }
   function fill(d) { for (const k of Object.keys(emptyDb())) if (!Array.isArray(d[k])) d[k] = []; return d }
   const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null') } catch (e) { return null } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true } catch (e) { return false } };
@@ -79,19 +79,28 @@ const Store = (() => {
         membres: r.membres || [], recurrence: r.recurrence || { freq: 'none' }, exceptions: r.exceptions || {} }),
       put(r) { upsertIn(db.evenements, x => x.id === r.id, this.from(r)) },
       drop(r) { db.evenements = db.evenements.filter(x => x.id !== r.id) } },
+    taches: { pre: 't', pk: ['foyer_id', 'id'], key: r => 't:' + r.id, hist: true,
+      rows: () => db.taches.map(t => ({ foyer_id: fid(), id: t.id, titre: t.titre, categorie: t.categorie || 'menage', echeance: t.debut, heure: t.heure || null,
+        responsables: t.responsables || [], obligatoire: t.obligatoire !== false, urgente: !!t.urgente, description: t.description || '',
+        recurrence: t.recurrence || { freq: 'none' }, exceptions: t.exceptions || {}, faits: t.faits || {} })),
+      from: r => { const d = String(r.echeance).slice(0, 10); return { id: r.id, titre: r.titre, categorie: r.categorie || 'menage', debut: d, fin: d, heure: r.heure || '',
+        responsables: r.responsables || [], obligatoire: r.obligatoire !== false, urgente: !!r.urgente, description: r.description || '',
+        recurrence: r.recurrence || { freq: 'none' }, exceptions: r.exceptions || {}, faits: r.faits || {} } },
+      put(r) { upsertIn(db.taches, x => x.id === r.id, this.from(r)) },
+      drop(r) { db.taches = db.taches.filter(x => x.id !== r.id) } },
     historique: { pre: 'h', pk: ['foyer_id', 'id'], key: r => 'h:' + r.id,
       rows: () => db.historique.map(h => ({ foyer_id: fid(), ...h })),
       from: r => { const { foyer_id, ...h } = r; return h },
       put(r) { upsertIn(db.historique, x => x.id === r.id, this.from(r)); db.historique.sort((a, b) => String(b.quand).localeCompare(String(a.quand))) },
       drop(r) { db.historique = db.historique.filter(x => x.id !== r.id) } }
   };
-  const ORDER = ['articles', 'listes', 'lignes', 'membres_planning', 'presences', 'modeles', 'invites', 'evenements', 'historique'];
+  const ORDER = ['articles', 'listes', 'lignes', 'membres_planning', 'presences', 'modeles', 'invites', 'evenements', 'taches', 'historique'];
   const BY_PRE = Object.fromEntries(ORDER.map(t => [T[t].pre, t]));
   const tableOf = k => BY_PRE[k.split(':')[0]];
   function upsertIn(arr, f, o) { const i = arr.findIndex(f); i >= 0 ? arr[i] = o : arr.push(o) }
   function sortLignes(l) { l.lignes.sort((a, b) => String(a.ajoute || '').localeCompare(String(b.ajoute || ''))) }
   // jour/depuis arrivent du serveur sous forme « 2026-12-04 » : on garde le même format partout
-  const norm = (t, r) => { const o = { ...r }; if (o.jour) o.jour = String(o.jour).slice(0, 10); if (o.depuis) o.depuis = String(o.depuis).slice(0, 10); if (o.debut) o.debut = String(o.debut).slice(0, 10); if (o.fin) o.fin = String(o.fin).slice(0, 10); return o };
+  const norm = (t, r) => { const o = { ...r }; if (o.jour) o.jour = String(o.jour).slice(0, 10); if (o.depuis) o.depuis = String(o.depuis).slice(0, 10); if (o.debut) o.debut = String(o.debut).slice(0, 10); if (o.fin) o.fin = String(o.fin).slice(0, 10); if (o.echeance) o.echeance = String(o.echeance).slice(0, 10); return o };
 
   function rowsOf() {
     const m = new Map();
@@ -172,6 +181,7 @@ const Store = (() => {
       db.modeles = data.modeles.map(r => T.modeles.from(r));
       db.invites = data.invites.map(r => T.invites.from(r));
       db.evenements = data.evenements.map(T.evenements.from);
+      db.taches = data.taches.map(T.taches.from);
       db.historique = data.historique.map(T.historique.from);
       base = {}; for (const [k, v] of rowsOf()) base[k] = JSON.stringify(v.row);
       for (const k in out) { const o = out[k]; o.op === 'up' ? T[o.t].put(norm(o.t, o.row)) : T[o.t].drop(norm(o.t, o.row)) }

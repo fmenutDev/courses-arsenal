@@ -78,4 +78,15 @@ Saisie : les invités d'un membre dans sa case du jour ; les invités du foyer e
 | PL29 | Répétition | Jamais, chaque jour, chaque semaine (jours au choix), toutes les 2 semaines, chaque mois, chaque année ; date de fin facultative. Un anniversaire se répète chaque année par défaut. |
 | PL30 | Modifier ou supprimer une répétition | Choix : ce jour seulement, ce jour et les suivants, toute la série. Les dates passées ne changent jamais. |
 
+## 7. Tâches (étape P4, 04/12/2026)
+
+| # | Sujet | Décision |
+|---|---|---|
+| PL32 | Affichage | Pastille bleue (rouge si en retard) dans la case du membre ; elle ouvre l'écran **Tâches** filtré sur ce membre et ce jour. Bouton « Tâches » en haut du planning avec le nombre en retard ou du jour. |
+| PL33 | Écran Tâches | Filtre par membre ou « À attribuer », « À faire » (retards + 15 jours) / « Terminées » (30 derniers jours), groupes En retard / Aujourd'hui / Demain / jours suivants. On coche directement dans la liste. |
+| PL34 | Tâche collective | Chaque participant coche sa part ; terminée quand tous l'ont fait (qui et quand sont gardés). |
+| PL35 | Report, échange | Directement en modifiant la date ou les personnes ; tracé dans l'historique. Pour une tâche répétée : ce jour, les suivants ou toute la série. |
+| PL36 | Catégories | Ménage et entretien, Courses, Cuisine, Linge, Vie quotidienne, Organisation familiale. |
+| PL37 | Autres règles | Sans personne désignée = « À attribuer ». Obligatoire ou facultative (une facultative n'est jamais en retard). Urgence manuelle. Heure limite facultative. |
+
 Historique : il couvre le planning (présences, semaine habituelle, membres). Les courses gardent leur suivi simple (« pris par … », « ajouté par … »).
