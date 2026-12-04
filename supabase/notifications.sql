@@ -32,3 +32,9 @@ create table if not exists public.push_envois (
 );
 alter table public.push_envois enable row level security;
 revoke all on public.push_envois from anon, authenticated;
+
+-- Droits de la fonction d'envoi (les projets récents n'en donnent aucun par défaut)
+grant usage on schema public to service_role;
+grant select on public.taches to service_role;
+grant select, insert, update, delete on public.push_abonnements to service_role;
+grant select, insert, update, delete on public.push_envois to service_role;
