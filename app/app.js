@@ -98,10 +98,11 @@ function seed(){
 
 /* ---------- Rendu ---------- */
 function render(){
-  const v=S.tab==='planning'?viewPlanning():S.tab==='reglages'?viewReglages():S.tab==='type'?viewType():S.tab==='magasin'?(S.shop&&shopLists().length?viewShop():(S.shop=null,viewShopPick())):S.tab==='imprimer'?(plist()?viewPrint():(S.plid=null,viewPrintPick())):S.lid&&liste()?viewDetail():(S.lid=null,viewHome());
+  const v=S.tab==='planning'?viewPlanning():S.tab==='taches'?viewTaches():S.tab==='reglages'?viewReglages():S.tab==='type'?viewType():S.tab==='magasin'?(S.shop&&shopLists().length?viewShop():(S.shop=null,viewShopPick())):S.tab==='imprimer'?(plist()?viewPrint():(S.plid=null,viewPrintPick())):S.lid&&liste()?viewDetail():(S.lid=null,viewHome());
   const top=(S.tab==='listes'&&!S.lid)||S.tab==='type'||(S.tab==='magasin'&&!S.shop)||(S.tab==='imprimer'&&!S.plid);
   $('view').innerHTML=(COURSES.includes(S.tab)&&top?subnav():'')+v;renderBody();renderBar();fitPaper();
-  const grp=COURSES.includes(S.tab)?'courses':S.tab;if(COURSES.includes(S.tab))S.lastC=S.tab;
+  const grp=COURSES.includes(S.tab)?'courses':S.tab;
+  {const b=$('tbadge'),n=D?tachesEnAttente():0;if(b){b.textContent=n;b.hidden=!n}}if(COURSES.includes(S.tab))S.lastC=S.tab;
   document.querySelectorAll('.tab').forEach(t=>{if(t.dataset.t===grp)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current')});
 }
 function subnav(){return `<div class="subnav"><div class="seg" role="group" aria-label="Courses">${[['listes','Listes'],['type','Liste type'],['magasin','Magasin'],['imprimer','Imprimer']].map(([k,l])=>`<button data-act="ctab" data-c="${k}" aria-pressed="${S.tab===k}">${l}</button>`).join('')}</div></div>`}
@@ -322,7 +323,6 @@ function histRow(h){
 }
 function viewPlanning(){
   ensureMembres();
-  if(S.pview==='taches')return viewTaches();
   const w=S.week||(S.week=mondayOf(todayD())),days=[0,1,2,3,4,5,6].map(i=>addD(w,i)),t=todayD(),ms=membresP();
   const tocc=(D.taches||[]).flatMap(x=>tOcc(x,w,addD(w,6))).filter(oc=>!fini(oc));
   const idx=new Map((D.presences||[]).map(p=>[p.membre+'|'+p.jour,p])),iidx=new Map((D.invites||[]).map(v=>[v.membre+'|'+v.jour,v]));
@@ -346,7 +346,7 @@ function viewPlanning(){
     }
   }
   g+='</div>';
-  return `<div class="navrow">${(()=>{const n=tachesEnAttente();return `<button class="txtbtn" data-act="taches">Tâches${n?` <span class="tag red">${n}</span>`:''}</button>`})()}<div class="r"><button class="iconbtn" data-act="ev-new" aria-label="Ajouter un événement">${plusIcon}</button></div></div>
+  return `<div class="navrow"><div class="r"><button class="iconbtn" data-act="ev-new" aria-label="Ajouter un événement">${plusIcon}</button></div></div>
   <div class="ltitle">Planning</div><div class="lsub">Présences de la semaine${Store.isShared()?` · <span class="sync">${esc(Store.statusText())}</span>`:''}</div>
   <div class="weeknav"><button class="iconbtn" data-act="wk" data-d="-7" aria-label="Semaine précédente">‹</button>
     <span class="wk-l">${debut} – ${fin}</span>
@@ -503,8 +503,7 @@ function viewTaches(){
   ocs=ocs.filter(oc=>f.done?fini(oc):!fini(oc)).sort((a,b)=>a.jour.localeCompare(b.jour)||(b.o.urgente-a.o.urgente)||String(a.o.heure||'99').localeCompare(String(b.o.heure||'99')));
   const groupes=new Map();for(const oc of ocs){const g=!f.done&&oc.jour<t?'En retard':oc.jour===t?"Aujourd'hui":oc.jour===addD(t,1)?'Demain':jourLong(oc.jour);(groupes.get(g)||groupes.set(g,[]).get(g)).push(oc)}
   const chip=(v,l)=>`<button class="chip" data-act="tf-m" data-m="${esc(v)}" aria-pressed="${f.m===v}">${esc(l)}</button>`;
-  return `<div class="navrow"><button class="back" data-act="t-back"><svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg> Planning</button>
-    <div class="r"><button class="iconbtn" data-act="t-new" aria-label="Ajouter une tâche">${plusIcon}</button></div></div>
+  return `<div class="navrow"><div class="r"><button class="iconbtn" data-act="t-new" aria-label="Ajouter une tâche">${plusIcon}</button></div></div>
   <div class="ltitle">Tâches</div><div class="lsub">${f.j?'Le '+esc(jourLong(f.j).toLowerCase())+' · <button class="txtbtn" style="font-size:13px" data-act="tf-j">voir tous les jours</button>':f.done?'Terminées ces 30 derniers jours':'En retard et 15 prochains jours'}</div>
   <div class="chips">${chip('','Tous')}${ms.map(m=>chip(m.id,m.prenom)).join('')}${chip('_','À attribuer')}</div>
   <div class="segw" style="padding-top:10px"><div class="seg" role="group" aria-label="État"><button data-act="tf-done" data-v="" aria-pressed="${!f.done}">À faire</button><button data-act="tf-done" data-v="1" aria-pressed="${f.done}">Terminées</button></div></div>
@@ -854,15 +853,13 @@ const COMMIT={
 const ACTS={
   tab(el){const t=el.dataset.t;S.armed=false;
     go(()=>{if(t==='courses'){if(COURSES.includes(S.tab)){S.lid=null;if(S.tab==='imprimer')S.plid=null}else S.tab=S.lastC||'listes'}
-      else{if(S.tab===t&&t==='planning'){S.week=null;S.pview=null}if(S.tab===t&&t==='reglages')S.rview=null;S.tab=t}S.q='';S.u='tout'})},
+      else{if(S.tab===t&&t==='planning')S.week=null;if(t==='taches'&&(S.tab===t||!S.tf))S.tf={m:'',done:false,j:null};if(S.tab===t&&t==='reglages')S.rview=null;S.tab=t}S.q='';S.u='tout'})},
   ctab(el){S.armed=false;go(()=>{S.tab=el.dataset.c;S.q='';S.u='tout'})},
   wk(el){S.week=addD(S.week,+el.dataset.d);render()},
   'wk-now'(){S.week=mondayOf(todayD());render()},
   pres(el){openPres(el.dataset.m,el.dataset.j)},
   'ev-new'(el){S.evDay=el.dataset.j||null;const was=!!S.sheet;if(was)closeSheet();setTimeout(()=>{openSheet('evt',evDraft(null));S.evDay=null},was?220:0)},
-  taches(){go(()=>{S.pview='taches';S.tf={m:'',done:false,j:null}})},
-  'taches-de'(el){go(()=>{S.pview='taches';S.tf={m:el.dataset.m,done:false,j:el.dataset.j}})},
-  't-back'(){go(()=>{S.pview=null})},
+  'taches-de'(el){go(()=>{S.tab='taches';S.tf={m:el.dataset.m,done:false,j:el.dataset.j}})},
   'tf-m'(el){S.tf.m=el.dataset.m;render()},
   'tf-done'(el){S.tf.done=el.dataset.v==='1';render()},
   'tf-j'(){S.tf.j=null;render()},
