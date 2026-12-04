@@ -72,6 +72,7 @@ Saisie : les invités d'un membre dans sa case du jour ; les invités du foyer e
 | PL24 | Retouches P1/P2 | Case « Partiel » : « Déj », « Dîn » ou les deux selon les périodes ; plus de « +N? » sous les convives ; semaine habituelle déplacée dans Réglages. |
 | PL25 | Catégories | Liste d'Appli Home, une couleur chacune : anniversaire, rendez-vous médical, activité sportive, école, sortie et loisirs, travail, vacances et déplacement, visite et invitation, autre. |
 | PL26 | Affichage | Ligne « Évén. » sous les membres (un repère de couleur par événement), liste « Événements de la semaine » sous la grille, « + » en haut pour ajouter. |
+| PL31 | Retouches | Historique déplacé dans Réglages ; texte d'aide sous la grille supprimé. |
 | PL27 | Vacances | **Simple rappel visuel** : elles ne changent pas les présences. |
 | PL28 | Rappels | Reportés à l'étape 6 (notifications). |
 | PL29 | Répétition | Jamais, chaque jour, chaque semaine (jours au choix), toutes les 2 semaines, chaque mois, chaque année ; date de fin facultative. Un anniversaire se répète chaque année par défaut. |

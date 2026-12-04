@@ -309,7 +309,6 @@ function histRow(h){
 }
 function viewPlanning(){
   ensureMembres();
-  if(S.pview==='hist')return viewHistorique();
   const w=S.week||(S.week=mondayOf(todayD())),days=[0,1,2,3,4,5,6].map(i=>addD(w,i)),t=todayD(),ms=membresP();
   const idx=new Map((D.presences||[]).map(p=>[p.membre+'|'+p.jour,p])),iidx=new Map((D.invites||[]).map(v=>[v.membre+'|'+v.jour,v]));
   const fin=parseD(days[6]).toLocaleDateString('fr-FR',{day:'numeric',month:'long'});
@@ -332,7 +331,7 @@ function viewPlanning(){
     }
   }
   g+='</div>';
-  return `<div class="navrow"><div class="r"><button class="txtbtn" data-act="hist">Historique</button><button class="iconbtn" data-act="ev-new" aria-label="Ajouter un événement">${plusIcon}</button></div></div>
+  return `<div class="navrow"><div class="r"><button class="iconbtn" data-act="ev-new" aria-label="Ajouter un événement">${plusIcon}</button></div></div>
   <div class="ltitle">Planning</div><div class="lsub">Présences de la semaine${Store.isShared()?` · <span class="sync">${esc(Store.statusText())}</span>`:''}</div>
   <div class="weeknav"><button class="iconbtn" data-act="wk" data-d="-7" aria-label="Semaine précédente">‹</button>
     <span class="wk-l">${debut} – ${fin}</span>
@@ -340,13 +339,12 @@ function viewPlanning(){
     ${w!==mondayOf(t)?`<button class="txtbtn" data-act="wk-now">Aujourd'hui</button>`:''}</div>
   <section class="sec">${ms.length?g:`<div class="emptycard">Ajoutez les membres du foyer dans Réglages.</div>`}</section>
   <div class="legend"><span><i class="lg st-present">${CHECK}</i>Présent</span><span><i class="lg st-partiel pt">Déj</i>Partiel (déjeuner, dîner…)</span><span><i class="lg st-absent">–</i>Absent</span><span><i class="lg st-nr"></i>Non renseigné</span></div>
-  <div class="hint" style="margin:6px 20px 0">Touchez une case pour la modifier, ou un nombre de convives pour voir le détail et ajouter des invités du foyer. Point = commentaire ; contour plein = saisi pour ce jour ; « +1 » = invités du membre. La semaine habituelle se règle dans Réglages.</div>
   <section class="sec"><div class="sec-h">Événements de la semaine</div>${evListe(w)}</section>
   <div style="height:24px"></div>`;
 }
 function viewHistorique(){
   const hs=(D.historique||[]).slice(0,200);
-  return `<div class="navrow"><button class="back" data-act="hist-back"><svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg> Planning</button></div>
+  return `<div class="navrow"><button class="back" data-act="hist-back"><svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg> Réglages</button></div>
   <div class="ltitle">Historique</div><div class="lsub">Vous pouvez annuler vos propres modifications.</div>
   <section class="sec">${hs.length?`<div class="group">${hs.map(histRow).join('')}</div>`:'<div class="emptycard">Aucune modification pour l\'instant.</div>'}</section><div style="height:24px"></div>`;
 }
@@ -465,7 +463,10 @@ function membresSection(){ensureMembres();return `<section class="sec"><div clas
     <button class="addq" data-act="membre-add"><span class="plus">+</span><span>Ajouter un membre</span></button></div><div class="hint">Chacun a sa ligne dans le planning, même sans compte ni téléphone.</div></section>
   <section class="sec"><div class="sec-h">Semaine habituelle</div><div class="group">
     <button class="addq" data-act="modeles"><span class="plus">↻</span><span>Régler la semaine habituelle d'un membre</span></button></div>
-    <div class="hint">Les présences qui se répètent chaque semaine. Le planning les reprend automatiquement ; on ne saisit que les exceptions.</div></section>`}
+    <div class="hint">Les présences qui se répètent chaque semaine. Le planning les reprend automatiquement ; on ne saisit que les exceptions.</div></section>
+  <section class="sec"><div class="sec-h">Historique</div><div class="group">
+    <button class="addq" data-act="hist"><span class="plus">↺</span><span>Historique du planning</span></button></div>
+    <div class="hint">Qui a changé quoi, et annulation de vos propres modifications.</div></section>`}
 function glyphPartiel(ps){
   const d=ps.includes('dejeuner'),n=ps.includes('diner');
   if(d&&n)return '<span class="pt2">Déj<br>Dîn</span>';
@@ -474,6 +475,7 @@ function glyphPartiel(ps){
   const ab={matin:'Mat','apres-midi':'AM',nuit:'Nuit'};return `<span class="pt">${ps.map(p=>ab[p]).filter(Boolean).slice(0,1).join('')||'½'}</span>`;
 }
 function viewReglages(){
+  if(S.rview==='hist')return viewHistorique();
   const head=`<div class="navrow"></div><div class="ltitle">Réglages</div>`;
   if(!Store.isShared())return head+`<div class="lsub">Mode démonstration</div>${membresSection()}
     <section class="sec"><div class="emptycard">Cette version fonctionne sur cet appareil uniquement. Une fois Supabase configuré (voir le guide de mise en ligne), chaque membre du foyer se connecte avec son e-mail et les listes sont partagées en direct.</div></section>
@@ -752,7 +754,7 @@ const COMMIT={
 const ACTS={
   tab(el){const t=el.dataset.t;S.armed=false;
     go(()=>{if(t==='courses'){if(COURSES.includes(S.tab)){S.lid=null;if(S.tab==='imprimer')S.plid=null}else S.tab=S.lastC||'listes'}
-      else{if(S.tab===t&&t==='planning'){S.pview=null;S.week=null}S.tab=t}S.q='';S.u='tout'})},
+      else{if(S.tab===t&&t==='planning')S.week=null;if(S.tab===t&&t==='reglages')S.rview=null;S.tab=t}S.q='';S.u='tout'})},
   ctab(el){S.armed=false;go(()=>{S.tab=el.dataset.c;S.q='';S.u='tout'})},
   wk(el){S.week=addD(S.week,+el.dataset.d);render()},
   'wk-now'(){S.week=mondayOf(todayD());render()},
@@ -774,8 +776,8 @@ const ACTS={
   per(el){const d=S.draft,p=el.dataset.p;d.periodes=d.periodes.includes(p)?d.periodes.filter(x=>x!==p):d.periodes.concat(p);drawSheet()},
   'pres-day'(el){const d=S.draft;if(!savePres(d))return;S.dirty=true;openPres(d.membre,addD(d.jour,+el.dataset.n))},
   'pres-reset'(){const d=S.draft;D.presences=D.presences.filter(x=>!(x.membre===d.membre&&x.jour===d.jour));save();closeSheet();render();toast('Revenu à la semaine habituelle')},
-  hist(){go(()=>{S.pview='hist'})},
-  'hist-back'(){go(()=>{S.pview=null})},
+  hist(){go(()=>{S.rview='hist'})},
+  'hist-back'(){go(()=>{S.rview=null})},
   undo(el){const h=(D.historique||[]).find(x=>x.id===el.dataset.id);if(!h)return;
     if(S.armed!=='undo:'+h.id){S.armed='undo:'+h.id;S.sheet?drawSheet():soft();return}
     S.armed=false;if(Store.undo(h))toast('Modification annulée');if(S.sheet){closeSheet();render()}else soft()},
