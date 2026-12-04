@@ -287,6 +287,11 @@ const Store = (() => {
     async setPrenom(p) { me = await rpc('changer_prenom', { p_prenom: p }); write(K.me, me) },
     members: () => rpc('membres_du_foyer'),
     async syncNow() { await flush(); await pull() },
+    /* Notifications : abonnement de ce téléphone */
+    async pushGet(id) { const { data, error } = await sb.from('push_abonnements').select('*').eq('id', id).maybeSingle(); if (error) throw error; return data },
+    async pushSave(row) { const { error } = await sb.from('push_abonnements').upsert({ ...row, foyer_id: me.foyer_id, user_id: me.user_id }, { onConflict: 'id' }); if (error) throw error },
+    async pushDelete(id) { const { error } = await sb.from('push_abonnements').delete().eq('id', id); if (error) throw error },
+    async pushTest() { const { data, error } = await sb.functions.invoke('rappels', { body: { test: true } }); if (error) throw error; return data },
     async email() { try { return (await sb.auth.getSession()).data.session.user.email } catch (e) { return '' } },
     async logout() {
       try { if (channel) sb.removeChannel(channel) } catch (e) {}

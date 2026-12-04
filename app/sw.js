@@ -2,7 +2,7 @@
    Les fichiers de l'application sont servis depuis le cache puis rafraîchis en arrière-plan.
    Les données passent par Supabase (jamais mises en cache ici) ; l'application garde sa propre copie locale.
    Changer VERSION à chaque mise en ligne pour forcer la mise à jour. */
-const VERSION = 'home-v12';
+const VERSION = 'home-v13';
 const SHELL = ['./', './index.html', './app.js', './store.js', './config.js', '../data/catalogue.json',
   './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js'];
@@ -22,5 +22,18 @@ self.addEventListener('fetch', e => {
     const hit = await c.match(r, { ignoreSearch: u.origin === location.origin });
     const net = fetch(r).then(res => { if (res && (res.ok || res.type === 'opaque')) c.put(r, res.clone()); return res }).catch(() => null);
     return hit || (await net) || new Response('Hors connexion', { status: 503 });
+  }));
+});
+
+/* Notifications (rappels de tâches) */
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data ? e.data.json() : {} } catch (x) { d = { body: e.data && e.data.text() } }
+  e.waitUntil(self.registration.showNotification(d.title || 'Home', { body: d.body || '', tag: d.tag, icon: 'icon-192.png', badge: 'icon-192.png', data: { url: d.url || './' } }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ls => {
+    for (const c of ls) if ('focus' in c) { c.postMessage({ type: 'ouvrir', onglet: 'taches' }); return c.focus() }
+    return self.clients.openWindow((e.notification.data && e.notification.data.url) || './');
   }));
 });

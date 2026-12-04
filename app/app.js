@@ -543,6 +543,48 @@ function tDraft(oc){
 function tChamps(d){const r=evChamps({...d,fin:d.debut,journee:true,lieu:'',membres:[]}).recurrence;
   return{titre:d.titre.trim(),categorie:d.categorie,debut:d.debut,fin:d.debut,heure:d.heure||'',responsables:[...d.responsables],obligatoire:d.obligatoire,urgente:d.urgente,description:(d.description||'').trim(),recurrence:r}}
 
+/* ---------- Notifications (rappels de tâches) ---------- */
+const pushPossible=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const installee=()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+async function empreinte(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].slice(0,16).map(x=>x.toString(16).padStart(2,'0')).join('')}
+function cleVapid(b64){const p='='.repeat((4-b64.length%4)%4),s=atob((b64+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...s].map(c=>c.charCodeAt(0)))}
+const PREFS0={veille:true,jour:true,retard:true,silence_debut:'22:00',silence_fin:'07:00'};
+async function pushEtat(){
+  if(!pushPossible())return{etat:'impossible'};
+  if(!installee()&&/iPhone|iPad/.test(navigator.userAgent))return{etat:'installer'};
+  if(Notification.permission==='denied')return{etat:'bloque'};
+  const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();
+  if(!sub)return{etat:'inactif'};
+  const id=await empreinte(sub.endpoint);let row=null;try{row=await Store.pushGet(id)}catch(e){}
+  return row?{etat:'actif',sub,id,row}:{etat:'inactif',sub};
+}
+function notifSection(){setTimeout(remplirNotif,0);return `<section class="sec"><div class="sec-h">Notifications</div><div id="notif"><div class="emptycard">Chargement…</div></div></section>`}
+async function remplirNotif(){
+  const el=$('notif');if(!el)return;let e;try{e=await pushEtat()}catch(x){e={etat:'impossible'}}S.notif=e;
+  const moi=(membresP().find(m=>m.prenom.toLowerCase()===Store.prenom().toLowerCase())||{}).id||'';
+  const choixMembre=sel=>`<div class="f-row sel"><label for="n-membre">Je suis</label><select id="n-membre" data-npref="membre_id"><option value="">Choisir…</option>${membresP().map(m=>`<option value="${esc(m.id)}"${m.id===sel?' selected':''}>${esc(m.prenom)}</option>`).join('')}</select></div>`;
+  let h='';
+  if(e.etat==='impossible')h=`<div class="emptycard">Ce navigateur ne permet pas de recevoir des notifications.</div>`;
+  else if(e.etat==='installer')h=`<div class="emptycard">Pour recevoir les rappels sur l'iPhone, ouvrez Home depuis son icône sur l'écran d'accueil (Safari → Partager → Sur l'écran d'accueil), puis revenez ici.</div>`;
+  else if(e.etat==='bloque')h=`<div class="emptycard">Les notifications sont bloquées pour Home. Autorisez-les dans les Réglages de l'iPhone → Notifications → Home, puis revenez ici.</div>`;
+  else if(e.etat==='inactif'){S.nMembre=S.nMembre||moi;h=`<div class="f-group">${choixMembre(S.nMembre)}</div><div class="hint">Les rappels concernent les tâches de cette personne.</div>
+    <div class="group" style="margin-top:10px"><button class="addq" data-act="n-on"><span class="plus">🔔</span><span>Activer les rappels de tâches</span></button></div>`}
+  else{const p={...PREFS0,...(e.row.prefs||{})},tg=(k,l)=>`<div class="f-row"><label style="width:auto;flex:1">${l}</label><div class="seg" style="width:150px"><button data-act="n-pref" data-k="${k}" data-v="1" aria-pressed="${p[k]!==false}">Oui</button><button data-act="n-pref" data-k="${k}" data-v="" aria-pressed="${p[k]===false}">Non</button></div></div>`;
+    h=`<div class="f-group">${choixMembre(e.row.membre_id||'')}
+      ${tg('veille','La veille à 19 h')}${tg('jour','Le jour même (1 h avant, ou 8 h)')}${tg('retard','Chaque matin si en retard')}
+      <div class="f-row"><label for="n-sd">Silence de</label><input id="n-sd" type="time" data-npref="silence_debut" value="${esc(p.silence_debut)}"></div>
+      <div class="f-row"><label for="n-sf">à</label><input id="n-sf" type="time" data-npref="silence_fin" value="${esc(p.silence_fin)}"></div></div>
+      <div class="hint">Pendant la plage silencieuse, les rappels attendent sa fin. Réglages propres à ce téléphone.</div>
+      <div class="group" style="margin-top:10px"><button class="addq" data-act="n-test"><span class="plus">↗</span><span>Envoyer une notification d'essai</span></button>
+      <button class="addq" data-act="n-off" style="color:var(--danger)"><span class="plus">×</span><span>Désactiver sur ce téléphone</span></button></div>`}
+  el.innerHTML=h;
+}
+async function pushMaj(patch){const e=S.notif;if(!e||e.etat!=='actif')return;
+  const row={...e.row,...patch};if(patch.prefs)row.prefs={...PREFS0,...(e.row.prefs||{}),...patch.prefs};
+  try{await Store.pushSave({id:row.id,membre_id:row.membre_id||null,endpoint:row.endpoint,p256dh:row.p256dh,auth:row.auth,prefs:row.prefs});e.row=row;toast('Enregistré')}catch(x){toast("Impossible d'enregistrer. Vérifiez la connexion.")}
+  remplirNotif()}
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='ouvrir'&&!S.gate)go(()=>{S.tab='taches';S.tf={m:'',done:false,j:null}})});
+
 /* Réglages */
 function membresSection(){ensureMembres();return `<section class="sec"><div class="sec-h">Membres du planning</div><div class="group">${membresP().map(m=>`<div class="row" role="button" tabindex="0" data-act="membre-edit" data-id="${esc(m.id)}"><span class="th" style="--u:var(--accent)">${esc(m.prenom[0]||'?')}</span><span class="rt"><span class="rn">${esc(m.prenom)}</span></span><span class="chev" aria-hidden="true">›</span></div>`).join('')}
     <button class="addq" data-act="membre-add"><span class="plus">+</span><span>Ajouter un membre</span></button></div><div class="hint">Chacun a sa ligne dans le planning, même sans compte ni téléphone.</div></section>
@@ -572,6 +614,7 @@ function viewReglages(){
   <section class="sec"><div class="sec-h">Moi</div><div class="group">
     <div class="row" role="button" tabindex="0" data-act="set-prenom"><span class="rt"><span class="rs">Prénom</span><span class="rn">${esc(p.prenom||'')}</span></span><span class="chev" aria-hidden="true">›</span></div>
     <div class="row ro"><span class="rt"><span class="rs">E-mail</span><span class="rn" id="my-email">…</span></span></div></div></section>
+  ${notifSection()}
   <section class="sec"><div class="sec-h">Foyer · ${esc(p.foyer_nom||'')}</div><div class="group">
     <div class="row ro"><span class="rt"><span class="rs">Code d'invitation</span><span class="codebig" id="code">${esc(p.code||'')}</span></span><button class="txtbtn" data-act="copy-code">Copier</button></div></div>
     <div class="hint">Donnez ce code aux autres membres : ils le saisissent après leur première connexion.</div></section>
@@ -968,6 +1011,14 @@ const ACTS={
     if(c.length!==6){gateErr("Le code d'invitation contient 6 caractères");return}
     busy(el,async()=>{await Store.joinFoyer(c,p);S.gate=null;boot();toast('Bienvenue dans le foyer')})},
   async 'g-logout'(){await Store.logout();S.gate='email';renderGate()},
+  async 'n-on'(el){const m=($('n-membre')||{}).value||'';if(!m){toast("Choisissez d'abord votre prénom");return}
+    try{el.disabled=true;const perm=await Notification.requestPermission();if(perm!=='granted'){remplirNotif();return}
+      const reg=await navigator.serviceWorker.ready;const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:cleVapid(window.COURSES_CONFIG.vapidPublic)});
+      const j=sub.toJSON();await Store.pushSave({id:await empreinte(sub.endpoint),membre_id:m,endpoint:sub.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,prefs:PREFS0});
+      toast('Rappels activés sur ce téléphone')}catch(x){console.warn(x);toast("L'activation a échoué. Réessayez.")}finally{remplirNotif()}},
+  async 'n-off'(){const e=S.notif;try{if(e&&e.sub)await e.sub.unsubscribe();if(e&&e.id)await Store.pushDelete(e.id);toast('Rappels désactivés sur ce téléphone')}catch(x){toast('La désactivation a échoué.')}remplirNotif()},
+  async 'n-test'(){toast('Envoi…');try{const r=await Store.pushTest();toast(r&&r.envoyes?'Notification envoyée':'Aucun téléphone abonné')}catch(x){toast("L'envoi d'essai a échoué (fonction non installée ?)")}},
+  'n-pref'(el){pushMaj({prefs:{[el.dataset.k]:el.dataset.v==='1'}})},
   'set-prenom'(){openSheet('prenom',{nom:Store.prenom()})},
   'copy-code'(){const c=(Store.profile()||{}).code||'';const sel=()=>{const r=document.createRange();r.selectNodeContents($('code'));const s=getSelection();s.removeAllRanges();s.addRange(r)};
     try{navigator.clipboard.writeText(c).then(()=>toast('Code copié'),()=>{sel();toast('Code sélectionné, copiez-le')})}catch(e){sel();toast('Code sélectionné, copiez-le')}},
@@ -991,6 +1042,7 @@ $('screen').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.
   if(e.key==='Enter'&&S.sheet&&e.target.matches('input:not([type=file])')){e.preventDefault();COMMIT[S.sheet]&&COMMIT[S.sheet]()}
   if(e.key==='Enter'&&S.gate&&e.target.matches('input')){e.preventDefault();const b=$('view').querySelector(S.gate==='foyer'&&e.target.id==='g-prenom'?'[data-act="g-create"]':'.btn.pri');if(b)b.click()}});
 $('view').addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;renderBody()}});
+$('view').addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.npref;if(!k)return;if(k==='membre_id'){if(S.notif&&S.notif.etat==='actif')pushMaj({membre_id:e.target.value});else S.nMembre=e.target.value;return}pushMaj({prefs:{[k]:e.target.value}})});
 $('sheet').addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(!k)return;S.draft[k]='num' in t.dataset?(t.value===''?(k==='emplacement_ordre'?null:0):+t.value):t.value;
   if(S.sheet==='evt'&&k==='categorie'&&t.value==='anniversaire'&&S.draft.repet==='none'){S.draft.repet='yearly';S.draft.journee=true}
   const er=$('f-err');if(er)er.textContent='';if('redraw' in t.dataset)drawSheet()});

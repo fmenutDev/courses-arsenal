@@ -100,4 +100,14 @@ Saisie : les invités d'un membre dans sa case du jour ; les invités du foyer e
 | PL41 | Menus habituels | Non pour l'instant. |
 | PL42 | Lien courses | Aucun pour l'instant (PL9). |
 
+## 9. Notifications (étape P6, 04/12/2026)
+
+| # | Sujet | Décision |
+|---|---|---|
+| PL44 | Contenu | **Rappels de tâches seulement** : la veille à 19 h ; le jour même 1 h avant l'heure limite (ou 8 h sans heure) ; chaque matin à 9 h tant qu'une tâche obligatoire est en retard. Horaires modifiables plus tard. |
+| PL45 | Destinataires | Seulement les personnes chargées de la tâche (chaque téléphone indique « Je suis … » dans Réglages). Une tâche cochée n'envoie plus de rappel. |
+| PL46 | Plage silencieuse | Par téléphone, 22 h – 7 h par défaut ; les rappels attendent la fin de la plage. |
+| PL47 | Préférences | Par téléphone, dans Réglages : veille, jour même, retards ; notification d'essai ; désactivation. |
+| PL48 | Technique | Notifications web (application installée sur l'écran d'accueil, iOS 16.4 ou plus). Fonction Supabase « rappels » appelée toutes les 15 minutes. |
+
 Historique : il couvre le planning (présences, semaine habituelle, membres). Les courses gardent leur suivi simple (« pris par … », « ajouté par … »).
