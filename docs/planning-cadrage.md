@@ -54,4 +54,15 @@ Chaque étape se termine par une version en ligne, testée, que vous validez ava
 | PL18 | Premier jour | **Lundi.** |
 | PL19 | Annulation | **Seulement par l'auteur** de la modification, avec confirmation ; l'annulation est elle-même historisée, la trace initiale reste. Si la valeur a été changée depuis par quelqu'un d'autre, l'application prévient avant d'annuler. |
 
+## 5. Invités (étape P2, 04/12/2026)
+
+| # | Sujet | Décision |
+|---|---|---|
+| PL20 | Rattachement | Invités **d'un membre** (ses accompagnants) **et invités du foyer**, rattachés à personne. |
+| PL21 | Nombre habituel | **Aucun** : on saisit les invités seulement quand il y en a. |
+| PL22 | Repas | Nombre **au déjeuner et au dîner séparément**. |
+| PL23 | Calcul des convives | Membres présents au repas + leurs invités (seulement si le membre est présent à ce repas) + invités du foyer. Les « non renseignés » sont affichés à part. |
+
+Saisie : les invités d'un membre dans sa case du jour ; les invités du foyer en touchant le nombre de convives (fenêtre « Repas » qui détaille qui est là).
+
 Historique : il couvre le planning (présences, semaine habituelle, membres). Les courses gardent leur suivi simple (« pris par … », « ajouté par … »).

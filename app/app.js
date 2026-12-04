@@ -281,6 +281,8 @@ function decrire(h){
   const r=h.apres||h.avant||{};
   if(h.tbl==='presences')return`${prenomOf(r.membre_id)} · ${jourCourt(r.jour)} : ${libPres(h.avant)} → ${libPres(h.apres)}`;
   if(h.tbl==='modeles')return`Semaine habituelle de ${prenomOf(r.membre_id)}, à partir du ${jourCourt(r.depuis)}${h.apres?'':' (retirée)'}`;
+  if(h.tbl==='invites'){const a=h.avant||{dejeuner:0,diner:0},b=h.apres||{dejeuner:0,diner:0},qui=r.membre_id===FOYER?'Invités du foyer':'Invités de '+prenomOf(r.membre_id);
+    return`${qui} · ${jourCourt(r.jour)} : déj. ${a.dejeuner|0} → ${b.dejeuner|0}, dîner ${a.diner|0} → ${b.diner|0}`}
   if(h.tbl==='membres_planning'){
     if(!h.avant)return`Membre ajouté : ${h.apres.prenom}`;
     if(!h.apres)return`Membre supprimé : ${h.avant.prenom}`;
@@ -301,21 +303,21 @@ function viewPlanning(){
   ensureMembres();
   if(S.pview==='hist')return viewHistorique();
   const w=S.week||(S.week=mondayOf(todayD())),days=[0,1,2,3,4,5,6].map(i=>addD(w,i)),t=todayD(),ms=membresP();
-  const idx=new Map((D.presences||[]).map(p=>[p.membre+'|'+p.jour,p]));
+  const idx=new Map((D.presences||[]).map(p=>[p.membre+'|'+p.jour,p])),iidx=new Map((D.invites||[]).map(v=>[v.membre+'|'+v.jour,v]));
   const fin=parseD(days[6]).toLocaleDateString('fr-FR',{day:'numeric',month:'long'});
   const debut=parseD(w).getMonth()===parseD(days[6]).getMonth()?parseD(w).getDate():parseD(w).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
   let g=`<div class="pg"><div class="pg-h"></div>`+days.map((d,i)=>`<div class="pg-d${d===t?' today':''}"><b>${JL[i]}</b><span>${parseD(d).getDate()}</span></div>`).join('');
   const cells={};
   for(const m of ms){
     g+=`<div class="pg-n">${esc(m.prenom)}</div>`;
-    for(const d of days){const c=cellule(m.id,d,idx);(cells[d]=cells[d]||[]).push(c);
+    for(const d of days){const c=cellule(m.id,d,idx),iv=iidx.get(m.id+'|'+d),ni=iv?Math.max(iv.dejeuner|0,iv.diner|0):0;(cells[d]=cells[d]||[]).push([m.id,c]);
       const glyph=c.statut==='present'?CHECK:c.statut==='absent'?'–':c.statut==='partiel'?'½':'';
-      g+=`<button class="pc st-${c.statut}${c.src==='saisie'?' ex':''}${c.commentaire?' cm':''}${d===t?' today':''}" data-act="pres" data-m="${esc(m.id)}" data-j="${d}" aria-label="${esc(m.prenom)}, ${esc(jourLong(d))} : ${esc(libPres(c.statut==='nr'?{statut:'nr'}:c))}">${glyph}</button>`}
+      g+=`<button class="pc st-${c.statut}${c.src==='saisie'?' ex':''}${c.commentaire?' cm':''}${d===t?' today':''}" data-act="pres" data-m="${esc(m.id)}" data-j="${d}" aria-label="${esc(m.prenom)}, ${esc(jourLong(d))} : ${esc(libPres(c.statut==='nr'?{statut:'nr'}:c))}${ni?', avec '+ni+' invité'+(ni>1?'s':''):''}">${glyph}${ni?`<i class="pinv">+${ni}</i>`:''}</button>`}
   }
   if(ms.length){
     for(const [r,l] of [['dejeuner','Déj.'],['diner','Dîner']]){
-      g+=`<div class="pg-n pg-r">${l}</div>`+days.map(d=>{const cs=cells[d]||[],n=cs.filter(c=>auRepas(c,r)).length,nr=cs.filter(c=>c.statut==='nr').length;
-        return `<div class="pg-c${d===t?' today':''}">${n}${nr?`<small>+${nr}?</small>`:''}</div>`}).join('');
+      g+=`<div class="pg-n pg-r">${l}</div>`+days.map(d=>{const cs=cells[d]||[],n=convives(d,r,cs,iidx),nr=cs.filter(([,c])=>c.statut==='nr').length,f=iidx.get(FOYER+'|'+d);
+        return `<button class="pg-c${d===t?' today':''}${f&&(f[r]|0)?' fx':''}" data-act="repas" data-j="${d}" aria-label="${l} ${esc(jourLong(d))} : ${n} convive${n>1?'s':''}${nr?', '+nr+' non renseigné'+(nr>1?'s':''):''}">${n}${nr?`<small>+${nr}?</small>`:''}</button>`}).join('');
     }
   }
   g+='</div>';
@@ -327,7 +329,7 @@ function viewPlanning(){
     ${w!==mondayOf(t)?`<button class="txtbtn" data-act="wk-now">Aujourd'hui</button>`:''}</div>
   <section class="sec">${ms.length?g:`<div class="emptycard">Ajoutez les membres du foyer dans Réglages.</div>`}</section>
   <div class="legend"><span><i class="lg st-present">${CHECK}</i>Présent</span><span><i class="lg st-partiel">½</i>Partiel</span><span><i class="lg st-absent">–</i>Absent</span><span><i class="lg st-nr"></i>Non renseigné</span></div>
-  <div class="hint" style="margin:6px 20px 0">Touchez une case pour la modifier. Un point = commentaire ; contour plein = saisi pour ce jour, sinon semaine habituelle. « +2? » = personnes non renseignées.</div>
+  <div class="hint" style="margin:6px 20px 0">Touchez une case pour la modifier, ou un nombre de convives pour voir le détail et ajouter des invités du foyer. Point = commentaire ; contour plein = saisi pour ce jour ; « +1 » = invités du membre ; « +2? » = non renseignés.</div>
   <section class="sec"><div class="group">
     <button class="addq" data-act="modeles"><span class="plus">↻</span><span>Semaine habituelle</span></button></div></section>
   <div style="height:24px"></div>`;
@@ -339,11 +341,15 @@ function viewHistorique(){
   <section class="sec">${hs.length?`<div class="group">${hs.map(histRow).join('')}</div>`:'<div class="emptycard">Aucune modification pour l\'instant.</div>'}</section><div style="height:24px"></div>`;
 }
 function openPres(mid,jour){
-  const c=cellule(mid,jour);
-  openSheet('pres',{membre:mid,jour,statut:c.statut==='nr'?'':c.statut,periodes:[...c.periodes],commentaire:c.commentaire,src:c.src,init:JSON.stringify([c.statut==='nr'?'':c.statut,c.periodes,c.commentaire])});
+  const c=cellule(mid,jour),v=invDe(mid,jour)||{dejeuner:0,diner:0};
+  openSheet('pres',{membre:mid,jour,statut:c.statut==='nr'?'':c.statut,periodes:[...c.periodes],commentaire:c.commentaire,src:c.src,init:JSON.stringify([c.statut==='nr'?'':c.statut,c.periodes,c.commentaire]),
+    dejeuner:v.dejeuner|0,diner:v.diner|0});
 }
+function openRepas(jour){const v=invDe(FOYER,jour)||{dejeuner:0,diner:0,commentaire:''};openSheet('repas',{jour,dejeuner:v.dejeuner|0,diner:v.diner|0,commentaire:v.commentaire||''})}
 function presModifiee(d){return JSON.stringify([d.statut,d.periodes,d.commentaire])!==d.init}
 function savePres(d){
+  saveInv(d.membre,d.jour,d.dejeuner|0,d.diner|0);
+  if(!presModifiee(d))return true;
   if(!d.statut){$('f-err').textContent='Choisissez Présent, Absent ou Partiel';return false}
   if(d.statut==='partiel'&&!d.periodes.length){$('f-err').textContent='Cochez au moins une période';return false}
   if(!presModifiee(d))return true;
@@ -351,6 +357,20 @@ function savePres(d){
   const i=D.presences.findIndex(x=>x.membre===o.membre&&x.jour===o.jour);i>=0?D.presences[i]=o:D.presences.push(o);
   save();return true;
 }
+const FOYER='_foyer';
+const invDe=(mid,jour,iidx)=>iidx?iidx.get(mid+'|'+jour):(D.invites||[]).find(x=>x.membre===mid&&x.jour===jour);
+function convives(jour,r,cellsDuJour,iidx){
+  let n=0;for(const [mid,c] of cellsDuJour)if(auRepas(c,r)){n++;const v=invDe(mid,jour,iidx);if(v)n+=v[r]|0}
+  const f=invDe(FOYER,jour,iidx);return n+(f?f[r]|0:0);
+}
+function saveInv(membre,jour,dejeuner,diner,commentaire){
+  const cur=invDe(membre,jour)||{dejeuner:0,diner:0,commentaire:''};commentaire=(commentaire??cur.commentaire??'').trim();
+  if((cur.dejeuner|0)===dejeuner&&(cur.diner|0)===diner&&(cur.commentaire||'')===commentaire)return;
+  D.invites=(D.invites||[]).filter(x=>!(x.membre===membre&&x.jour===jour));
+  if(dejeuner||diner||commentaire)D.invites.push({membre,jour,dejeuner,diner,commentaire});
+  save();
+}
+const stepN=(k,v,act)=>`<span class="stepper"><button data-act="${act}" data-k="${k}" data-n="-1" aria-label="Moins">−</button><b>${v}</b><button data-act="${act}" data-k="${k}" data-n="1" aria-label="Plus">+</button></span>`;
 const semaineVide=()=>Object.fromEntries([1,2,3,4,5,6,7].map(j=>[j,{statut:'nr',periodes:[]}]));
 
 /* Réglages */
@@ -493,7 +513,7 @@ const SHEETS={
     <div class="hint">${esc(rest.slice(0,8).map(x=>x.nom).join(', '))}${rest.length>8?'…':''}</div>`:''}
     <div class="hint" style="margin-top:14px">${shopLists().length>1?'Les listes passeront':'La liste passera'} dans l'historique.</div></div>`},
   prenom(){return nav('Votre prénom')+`<div class="sh-body"><div class="f-group" style="margin-top:6px"><div class="f-row full"><input id="f-nom" data-k="nom" data-focus value="${esc(S.draft.nom)}" aria-label="Prénom"></div></div><div class="f-err" id="f-err"></div></div>`},
-  pres(){const d=S.draft,hs=(D.historique||[]).filter(h=>h.cle==='p:'+d.membre+':'+d.jour).slice(0,5);
+  pres(){const d=S.draft,hs=(D.historique||[]).filter(h=>h.cle==='p:'+d.membre+':'+d.jour||h.cle==='i:'+d.membre+':'+d.jour).slice(0,5);
     const sg=(v,l)=>`<button data-act="set" data-k="statut" data-v="${v}" aria-pressed="${d.statut===v}">${l}</button>`;
     return nav(prenomOf(d.membre))+`<div class="sh-body">
     <div class="daynav"><button class="iconbtn" data-act="pres-day" data-n="-1" aria-label="Jour précédent">‹</button><b>${esc(jourLong(d.jour))}</b><button class="iconbtn" data-act="pres-day" data-n="1" aria-label="Jour suivant">›</button></div>
@@ -501,9 +521,23 @@ const SHEETS={
     ${d.statut==='partiel'?`<div class="f-label">Présent le…</div><div class="chips2">${PERIODES.map(([k,l])=>`<button class="chip2" data-act="per" data-p="${k}" aria-pressed="${d.periodes.includes(k)}">${l}</button>`).join('')}</div>`:''}
     <div class="f-err" id="f-err"></div>
     <div class="f-label">Commentaire</div><div class="f-group"><div class="f-row"><textarea id="f-com" data-k="commentaire" placeholder="Ex. rentre tard, avec un ami…" aria-label="Commentaire">${esc(d.commentaire)}</textarea></div></div>
-    <div class="hint">${d.src==='saisie'?'Saisi pour ce jour.':d.src==='modele'?'Repris de la semaine habituelle.':'Rien de renseigné pour ce jour.'}</div>
+    <div class="f-label">Invités de ${esc(prenomOf(d.membre))}</div><div class="f-group">
+      <div class="who">Au déjeuner${stepN('dejeuner',d.dejeuner,'inv')}</div><div class="who">Au dîner${stepN('diner',d.diner,'inv')}</div></div>
+    ${(d.dejeuner&&!auRepas({statut:d.statut,periodes:d.periodes},'dejeuner'))||(d.diner&&!auRepas({statut:d.statut,periodes:d.periodes},'diner'))?`<div class="hint">Les invités ne comptent qu'aux repas où ${esc(prenomOf(d.membre))} est présent.</div>`:''}
+    <div class="hint">${d.src==='saisie'?'Présence saisie pour ce jour.':d.src==='modele'?'Présence reprise de la semaine habituelle.':'Présence non renseignée pour ce jour.'}</div>
     ${d.src==='saisie'?`<button class="del" data-act="pres-reset" style="color:var(--accent)">Revenir à la semaine habituelle</button>`:''}
     ${hs.length?`<div class="f-label">Historique de ce jour</div><div class="group">${hs.map(histRow).join('')}</div>`:''}</div>`},
+  repas(){const d=S.draft,ms=membresP(),hs=(D.historique||[]).filter(h=>h.cle==='i:'+FOYER+':'+d.jour).slice(0,5);
+    const bloc=(r,l)=>{const lignes=ms.map(m=>{const c=cellule(m.id,d.jour),v=invDe(m.id,d.jour),ici=auRepas(c,r),ni=ici&&v?v[r]|0:0;
+        return `<div class="who"><span>${esc(m.prenom)}</span><span class="rq">${c.statut==='nr'?'non renseigné':ici?'présent'+(ni?' + '+ni+' invité'+(ni>1?'s':''):''):'absent'}</span></div>`}).join('');
+      const tot=convives(d.jour,r,ms.map(m=>[m.id,cellule(m.id,d.jour)]))-((invDe(FOYER,d.jour)||{})[r]|0)+(d[r]|0);
+      return `<div class="f-label">${l} · ${tot} convive${tot>1?'s':''}</div><div class="f-group">${lignes}<div class="who"><b>Invités du foyer</b>${stepN(r,d[r],'finv')}</div></div>`};
+    return nav('Repas')+`<div class="sh-body">
+    <div class="daynav"><button class="iconbtn" data-act="repas-day" data-n="-1" aria-label="Jour précédent">‹</button><b>${esc(jourLong(d.jour))}</b><button class="iconbtn" data-act="repas-day" data-n="1" aria-label="Jour suivant">›</button></div>
+    ${bloc('dejeuner','Déjeuner')}${bloc('diner','Dîner')}
+    <div class="f-label">Commentaire</div><div class="f-group"><div class="f-row"><textarea id="f-com" data-k="commentaire" placeholder="Ex. anniversaire de Pauline, famille de Franck…" aria-label="Commentaire">${esc(d.commentaire)}</textarea></div></div>
+    <div class="hint">Les invités du foyer ne sont rattachés à personne. Ceux d'un membre se saisissent dans sa case.</div>
+    ${hs.length?`<div class="f-label">Historique</div><div class="group">${hs.map(histRow).join('')}</div>`:''}</div>`},
   mpick(){return `<div class="acts"><div class="cap">Semaine habituelle de…</div>${membresP().map(m=>`<button data-act="modele-open" data-m="${esc(m.id)}">${esc(m.prenom)}</button>`).join('')}</div>
     <div class="acts"><button class="bold" data-act="sh-cancel">Annuler</button></div>`},
   modele(){const d=S.draft;return nav('Semaine de '+prenomOf(d.membre),'Enregistrer')+`<div class="sh-body">
@@ -553,6 +587,7 @@ const COMMIT={
     toast(nl?`Courses terminées · ${plural(rest.length,'article')} reporté${rest.length>1?'s':''}`:'Courses terminées')},
   async prenom(){if(!needName())return;try{await Store.setPrenom(S.draft.nom.trim());closeSheet();render();toast('Prénom modifié')}catch(e){$('f-err').textContent=gateMsg(e)}},
   pres(){if(savePres(S.draft)){closeSheet();render()}},
+  repas(){const d=S.draft;saveInv(FOYER,d.jour,d.dejeuner|0,d.diner|0,d.commentaire);closeSheet();render()},
   modele(){const d=S.draft,e=$('f-err');
     if(!d.depuis||d.depuis<todayD()){e.textContent='La date ne peut pas être dans le passé';return}
     for(let j=1;j<=7;j++)if(d.jours[j].statut==='partiel'&&!d.jours[j].periodes.length){e.textContent=`${JNOM[j-1]} : cochez au moins une période`;return}
@@ -576,6 +611,10 @@ const ACTS={
   wk(el){S.week=addD(S.week,+el.dataset.d);render()},
   'wk-now'(){S.week=mondayOf(todayD());render()},
   pres(el){openPres(el.dataset.m,el.dataset.j)},
+  inv(el){const d=S.draft,k=el.dataset.k;d[k]=Math.max(0,Math.min(50,(d[k]|0)+ +el.dataset.n));drawSheet()},
+  finv(el){const d=S.draft,k=el.dataset.k;d[k]=Math.max(0,Math.min(50,(d[k]|0)+ +el.dataset.n));drawSheet()},
+  repas(el){openRepas(el.dataset.j)},
+  'repas-day'(el){const d=S.draft;saveInv(FOYER,d.jour,d.dejeuner|0,d.diner|0,d.commentaire);S.dirty=true;openRepas(addD(d.jour,+el.dataset.n))},
   per(el){const d=S.draft,p=el.dataset.p;d.periodes=d.periodes.includes(p)?d.periodes.filter(x=>x!==p):d.periodes.concat(p);drawSheet()},
   'pres-day'(el){const d=S.draft;if(!savePres(d))return;S.dirty=true;openPres(d.membre,addD(d.jour,+el.dataset.n))},
   'pres-reset'(){const d=S.draft;D.presences=D.presences.filter(x=>!(x.membre===d.membre&&x.jour===d.jour));save();closeSheet();render();toast('Revenu à la semaine habituelle')},

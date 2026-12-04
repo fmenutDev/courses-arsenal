@@ -237,6 +237,16 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .chip2{padding:8px 13px;border-radius:18px;background:var(--card);box-shadow:inset 0 0 0 .5px var(--sep);font-size:15px}
 .chip2[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);box-shadow:none}
 .row.hist{align-items:flex-start}
+.pinv{position:absolute;bottom:-4px;right:-4px;min-width:17px;height:17px;padding:0 3px;border-radius:9px;background:var(--fg);color:var(--bg);font-size:10px;font-weight:700;display:grid;place-items:center;font-style:normal}
+button.pg-c{width:100%;border-radius:6px}
+button.pg-c:active{background:var(--fill)}
+.pg-c.fx{color:var(--accent)}
+.stepper{display:flex;align-items:center;gap:10px;margin-left:auto}
+.stepper button{width:36px;height:36px;border-radius:18px;background:var(--accent-soft);color:var(--accent);font-size:22px;display:grid;place-items:center}
+.stepper b{min-width:22px;text-align:center;font-size:18px;font-variant-numeric:tabular-nums}
+.who{display:flex;align-items:center;gap:10px;min-height:40px;padding:4px 14px;position:relative;font-size:15px}
+.who+.who::before{content:"";position:absolute;top:0;left:14px;right:0;height:.5px;background:var(--sep)}
+.who .rq{margin-left:auto}
 .rn.wrap{white-space:normal;font-size:15px}
 .undo{color:var(--accent);font-size:15px;flex:none;padding:2px 0;max-width:40%;text-align:right}
 .undo.armed{color:var(--danger);font-weight:600}

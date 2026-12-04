@@ -16,7 +16,7 @@ const Store = (() => {
   let db = emptyDb(), base = {}, out = {}, seen = null, undoOf = null;
   let status = 'ok', flushing = false, channel = null, timer = null;
 
-  function emptyDb() { return { articles: [], listes: [], membres: [], presences: [], modeles: [], historique: [] } }
+  function emptyDb() { return { articles: [], listes: [], membres: [], presences: [], modeles: [], invites: [], historique: [] } }
   function fill(d) { for (const k of Object.keys(emptyDb())) if (!Array.isArray(d[k])) d[k] = []; return d }
   const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null') } catch (e) { return null } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true } catch (e) { return false } };
@@ -65,13 +65,18 @@ const Store = (() => {
       from: r => ({ membre: r.membre_id, depuis: String(r.depuis).slice(0, 10), jours: r.jours || {} }),
       put(r) { const o = this.from(r); upsertIn(db.modeles, x => x.membre === o.membre && x.depuis === o.depuis, o) },
       drop(r) { const j = String(r.depuis).slice(0, 10); db.modeles = db.modeles.filter(x => !(x.membre === r.membre_id && x.depuis === j)) } },
+    invites: { pre: 'i', pk: ['foyer_id', 'jour', 'membre_id'], key: r => 'i:' + r.membre_id + ':' + r.jour, hist: true,
+      rows: () => db.invites.map(v => ({ foyer_id: fid(), jour: v.jour, membre_id: v.membre, dejeuner: v.dejeuner | 0, diner: v.diner | 0, commentaire: v.commentaire || '' })),
+      from: r => ({ membre: r.membre_id, jour: String(r.jour).slice(0, 10), dejeuner: r.dejeuner | 0, diner: r.diner | 0, commentaire: r.commentaire || '' }),
+      put(r) { const o = this.from(r); upsertIn(db.invites, x => x.membre === o.membre && x.jour === o.jour, o) },
+      drop(r) { const j = String(r.jour).slice(0, 10); db.invites = db.invites.filter(x => !(x.membre === r.membre_id && x.jour === j)) } },
     historique: { pre: 'h', pk: ['foyer_id', 'id'], key: r => 'h:' + r.id,
       rows: () => db.historique.map(h => ({ foyer_id: fid(), ...h })),
       from: r => { const { foyer_id, ...h } = r; return h },
       put(r) { upsertIn(db.historique, x => x.id === r.id, this.from(r)); db.historique.sort((a, b) => String(b.quand).localeCompare(String(a.quand))) },
       drop(r) { db.historique = db.historique.filter(x => x.id !== r.id) } }
   };
-  const ORDER = ['articles', 'listes', 'lignes', 'membres_planning', 'presences', 'modeles', 'historique'];
+  const ORDER = ['articles', 'listes', 'lignes', 'membres_planning', 'presences', 'modeles', 'invites', 'historique'];
   const BY_PRE = Object.fromEntries(ORDER.map(t => [T[t].pre, t]));
   const tableOf = k => BY_PRE[k.split(':')[0]];
   function upsertIn(arr, f, o) { const i = arr.findIndex(f); i >= 0 ? arr[i] = o : arr.push(o) }
@@ -156,6 +161,7 @@ const Store = (() => {
       db.membres = data.membres_planning.map(T.membres_planning.from);
       db.presences = data.presences.map(r => T.presences.from(r));
       db.modeles = data.modeles.map(r => T.modeles.from(r));
+      db.invites = data.invites.map(r => T.invites.from(r));
       db.historique = data.historique.map(T.historique.from);
       base = {}; for (const [k, v] of rowsOf()) base[k] = JSON.stringify(v.row);
       for (const k in out) { const o = out[k]; o.op === 'up' ? T[o.t].put(norm(o.t, o.row)) : T[o.t].drop(norm(o.t, o.row)) }
