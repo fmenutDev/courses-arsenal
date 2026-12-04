@@ -311,13 +311,13 @@ function viewPlanning(){
   for(const m of ms){
     g+=`<div class="pg-n">${esc(m.prenom)}</div>`;
     for(const d of days){const c=cellule(m.id,d,idx),iv=iidx.get(m.id+'|'+d),ni=iv?Math.max(iv.dejeuner|0,iv.diner|0):0;(cells[d]=cells[d]||[]).push([m.id,c]);
-      const glyph=c.statut==='present'?CHECK:c.statut==='absent'?'–':c.statut==='partiel'?'½':'';
+      const glyph=c.statut==='present'?CHECK:c.statut==='absent'?'–':c.statut==='partiel'?glyphPartiel(c.periodes):'';
       g+=`<button class="pc st-${c.statut}${c.src==='saisie'?' ex':''}${c.commentaire?' cm':''}${d===t?' today':''}" data-act="pres" data-m="${esc(m.id)}" data-j="${d}" aria-label="${esc(m.prenom)}, ${esc(jourLong(d))} : ${esc(libPres(c.statut==='nr'?{statut:'nr'}:c))}${ni?', avec '+ni+' invité'+(ni>1?'s':''):''}">${glyph}${ni?`<i class="pinv">+${ni}</i>`:''}</button>`}
   }
   if(ms.length){
     for(const [r,l] of [['dejeuner','Déj.'],['diner','Dîner']]){
       g+=`<div class="pg-n pg-r">${l}</div>`+days.map(d=>{const cs=cells[d]||[],n=convives(d,r,cs,iidx),nr=cs.filter(([,c])=>c.statut==='nr').length,f=iidx.get(FOYER+'|'+d);
-        return `<button class="pg-c${d===t?' today':''}${f&&(f[r]|0)?' fx':''}" data-act="repas" data-j="${d}" aria-label="${l} ${esc(jourLong(d))} : ${n} convive${n>1?'s':''}${nr?', '+nr+' non renseigné'+(nr>1?'s':''):''}">${n}${nr?`<small>+${nr}?</small>`:''}</button>`}).join('');
+        return `<button class="pg-c${d===t?' today':''}${f&&(f[r]|0)?' fx':''}" data-act="repas" data-j="${d}" aria-label="${l} ${esc(jourLong(d))} : ${n} convive${n>1?'s':''}">${n}</button>`}).join('');
     }
   }
   g+='</div>';
@@ -328,10 +328,8 @@ function viewPlanning(){
     <button class="iconbtn" data-act="wk" data-d="7" aria-label="Semaine suivante">›</button>
     ${w!==mondayOf(t)?`<button class="txtbtn" data-act="wk-now">Aujourd'hui</button>`:''}</div>
   <section class="sec">${ms.length?g:`<div class="emptycard">Ajoutez les membres du foyer dans Réglages.</div>`}</section>
-  <div class="legend"><span><i class="lg st-present">${CHECK}</i>Présent</span><span><i class="lg st-partiel">½</i>Partiel</span><span><i class="lg st-absent">–</i>Absent</span><span><i class="lg st-nr"></i>Non renseigné</span></div>
-  <div class="hint" style="margin:6px 20px 0">Touchez une case pour la modifier, ou un nombre de convives pour voir le détail et ajouter des invités du foyer. Point = commentaire ; contour plein = saisi pour ce jour ; « +1 » = invités du membre ; « +2? » = non renseignés.</div>
-  <section class="sec"><div class="group">
-    <button class="addq" data-act="modeles"><span class="plus">↻</span><span>Semaine habituelle</span></button></div></section>
+  <div class="legend"><span><i class="lg st-present">${CHECK}</i>Présent</span><span><i class="lg st-partiel pt">Déj</i>Partiel (déjeuner, dîner…)</span><span><i class="lg st-absent">–</i>Absent</span><span><i class="lg st-nr"></i>Non renseigné</span></div>
+  <div class="hint" style="margin:6px 20px 0">Touchez une case pour la modifier, ou un nombre de convives pour voir le détail et ajouter des invités du foyer. Point = commentaire ; contour plein = saisi pour ce jour ; « +1 » = invités du membre. La semaine habituelle se règle dans Réglages.</div>
   <div style="height:24px"></div>`;
 }
 function viewHistorique(){
@@ -375,7 +373,17 @@ const semaineVide=()=>Object.fromEntries([1,2,3,4,5,6,7].map(j=>[j,{statut:'nr',
 
 /* Réglages */
 function membresSection(){ensureMembres();return `<section class="sec"><div class="sec-h">Membres du planning</div><div class="group">${membresP().map(m=>`<div class="row" role="button" tabindex="0" data-act="membre-edit" data-id="${esc(m.id)}"><span class="th" style="--u:var(--accent)">${esc(m.prenom[0]||'?')}</span><span class="rt"><span class="rn">${esc(m.prenom)}</span></span><span class="chev" aria-hidden="true">›</span></div>`).join('')}
-    <button class="addq" data-act="membre-add"><span class="plus">+</span><span>Ajouter un membre</span></button></div><div class="hint">Chacun a sa ligne dans le planning, même sans compte ni téléphone.</div></section>`}
+    <button class="addq" data-act="membre-add"><span class="plus">+</span><span>Ajouter un membre</span></button></div><div class="hint">Chacun a sa ligne dans le planning, même sans compte ni téléphone.</div></section>
+  <section class="sec"><div class="sec-h">Semaine habituelle</div><div class="group">
+    <button class="addq" data-act="modeles"><span class="plus">↻</span><span>Régler la semaine habituelle d'un membre</span></button></div>
+    <div class="hint">Les présences qui se répètent chaque semaine. Le planning les reprend automatiquement ; on ne saisit que les exceptions.</div></section>`}
+function glyphPartiel(ps){
+  const d=ps.includes('dejeuner'),n=ps.includes('diner');
+  if(d&&n)return '<span class="pt2">Déj<br>Dîn</span>';
+  if(d)return '<span class="pt">Déj</span>';
+  if(n)return '<span class="pt">Dîn</span>';
+  const ab={matin:'Mat','apres-midi':'AM',nuit:'Nuit'};return `<span class="pt">${ps.map(p=>ab[p]).filter(Boolean).slice(0,1).join('')||'½'}</span>`;
+}
 function viewReglages(){
   const head=`<div class="navrow"></div><div class="ltitle">Réglages</div>`;
   if(!Store.isShared())return head+`<div class="lsub">Mode démonstration</div>${membresSection()}
