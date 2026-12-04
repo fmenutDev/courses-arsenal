@@ -1,0 +1,57 @@
+# Planning familial — cadrage
+
+> Ajout du planning familial à Courses Arsenal.
+> Source fonctionnelle : spécification d'Appli Home (`Documents/Dev/Appli Home/CLAUDE.md`, §5, §6, §7, §10, §11),
+> **adaptée** aux choix ci-dessous. Statut : **en cours de cadrage** (questionnaire du 04/12/2026).
+
+## 1. Décisions (questionnaire du 04/12/2026)
+
+| # | Sujet | Décision |
+|---|---|---|
+| PL1 | Où | Dans **Courses Arsenal** (même application, même foyer Supabase). Appli Home n'est pas utilisée. |
+| PL2 | Contenu | Présences et absences, invités et accompagnants, tâches et responsabilités, repas, événements familiaux. |
+| PL3 | Vue principale | **Semaine, une ligne par membre**, plus une zone commune (repas, événements). |
+| PL4 | Semaine habituelle | **Oui** : modèle hebdomadaire des présences, seules les exceptions se saisissent. |
+| PL5 | Récurrence | **Oui dès le départ** (événements et tâches). |
+| PL6 | Droits | **Aucun profil Parent / Enfant** : tout le monde peut tout faire. Les règles d'Appli Home liées aux parents (arbitrage, « À traiter », droits Enfant) ne sont pas reprises. |
+| PL7 | Membres | Claire, Franck, Édouard, Pauline (orthographe à confirmer). |
+| PL8 | Connexion | **Code par e-mail**, comme aujourd'hui. |
+| PL9 | Lien avec les courses | **Aucun pour l'instant.** |
+| PL10 | Notifications | **Sur le téléphone** (notifications push de l'application installée). |
+| PL11 | Historique | **Complet, avec annulation** : qui, quand, avant, après ; annuler sa modification sans effacer la trace. |
+| PL12 | Priorité | Commencer par les **présences**. |
+| PL13 | Interface | **Simple, optimisée pour iPhone.** |
+
+## 2. Découpage proposé
+
+Chaque étape se termine par une version en ligne, testée, que vous validez avant la suivante.
+
+| Étape | Contenu |
+|---|---|
+| **P1 — Présences** | Membres du planning, statuts et périodes, vue semaine une ligne par membre, saisie rapide, modèle de semaine habituelle avec date d'effet, commentaires. Historique et annulation (socle réutilisé ensuite). |
+| P2 — Invités | Accompagnants habituels et ponctuels, nombre de convives du déjeuner et du dîner dans la zone commune. |
+| P3 — Événements | Catégories, journée entière ou horaires, membres concernés, récurrence (occurrence / suivantes / série), vacances = absences automatiques avec détection des conflits. |
+| P4 — Tâches | Tâches individuelles ou collectives, échéances, récurrence, statut à faire / en retard / terminée, report et échange (sans arbitrage parental). |
+| P5 — Repas | Déjeuner et dîner de la semaine, affichés dans la zone commune avec les convives. |
+| P6 — Notifications | Push sur iPhone (application installée, iOS 16.4 ou plus) : rappels de tâches et d'événements, changements du planning. |
+
+## 3. Règles de présence proposées (reprises d'Appli Home, à valider)
+
+- **Statuts** : Présent (toute la journée), Absent, Présence partielle, et **Non renseigné** quand il n'y a ni saisie ni modèle.
+- **Périodes** d'une présence partielle (au moins une) : Matin, Après-midi, Déjeuner, Dîner, Nuit.
+- **Repas** : on compte au déjeuner si Présent ou partiel avec « Déjeuner » ; idem pour le dîner.
+- **Modèle** : un statut par membre et par jour de la semaine ; un changement prend effet à une date choisie (jamais dans le passé) ; les saisies déjà faites pour des jours futurs sont conservées ; « Revenir au modèle » efface une exception.
+- **Commentaire** libre sur une journée.
+
+## 4. Précisions (second questionnaire, 04/12/2026)
+
+| # | Sujet | Décision |
+|---|---|---|
+| PL14 | Barre du bas | **3 onglets : Planning · Courses · Réglages.** Courses regroupe Listes, Liste type, Magasin et Imprimer (sélecteur en haut de l'écran). |
+| PL15 | Nom et icône | L'application s'appelle **Home**, nouvelle icône (maison). L'adresse web ne change pas. |
+| PL16 | Membres du planning | **Liste gérée dans Réglages**, indépendante des comptes (une personne sans téléphone a sa ligne). Au départ : Claire, Franck, Edouard, Pauline. Retirer un membre le masque sans effacer son historique. |
+| PL17 | Règles de présence | **Validées telles quelles** (§3). |
+| PL18 | Premier jour | **Lundi.** |
+| PL19 | Annulation | **Seulement par l'auteur** de la modification, avec confirmation ; l'annulation est elle-même historisée, la trace initiale reste. Si la valeur a été changée depuis par quelqu'un d'autre, l'application prévient avant d'annuler. |
+
+Historique : il couvre le planning (présences, semaine habituelle, membres). Les courses gardent leur suivi simple (« pris par … », « ajouté par … »).

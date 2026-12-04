@@ -1,7 +1,7 @@
 {
-  "name": "Courses Arsenal",
-  "short_name": "Courses",
-  "description": "Listes de courses du foyer, rangées dans l'ordre des rayons du Carrefour Arsenal.",
+  "name": "Home",
+  "short_name": "Home",
+  "description": "Planning familial et listes de courses du foyer.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

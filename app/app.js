@@ -2,7 +2,8 @@ const UNIVERS={alimentaire:{nom:'Alimentaire',c:'--u-alim'},entretien:{nom:'Entr
 const UNITES=['unité','kg','g','filet','pack','bouteille','litre','boîte','sachet'];
 const CHECK='<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.3 5.8 10 11 4"/></svg>';
 let BASE=null,D=null;
-const S={tab:'listes',lid:null,mode:'catalogue',q:'',u:'tout',open:new Set(),sheet:null,draft:null,armed:false,shop:null,pick:null,hide:false,plid:null,popt:{blank:true}};
+const COURSES=['listes','type','magasin','imprimer'];
+const S={tab:'planning',pview:null,week:null,lastC:'listes',lid:null,mode:'catalogue',q:'',u:'tout',open:new Set(),sheet:null,draft:null,armed:false,shop:null,pick:null,hide:false,plid:null,popt:{blank:true}};
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -48,7 +49,7 @@ function boot(){
   if(Store.gate()){S.gate=S.gate==='code'?'code':Store.gate();renderGate();return}
   S.gate=null;$('screen').classList.remove('gate');
   D=Store.data();D.rayons=structuredClone(BASE.rayons);
-  if(!Store.isShared()&&!D.listes){seed();save()}
+  if(!Store.isShared()&&!D.demo){if(!D.listes.length)seed();D.demo=true;save()}
   if(!D.listes)D.listes=[];
   render();
 }
@@ -60,7 +61,7 @@ function soft(){const sc=$('scroll'),y=sc.scrollTop,f=document.activeElement&&do
 function renderGate(){
   $('screen').classList.add('gate');$('bar').hidden=true;closeSheet();
   const g=S.gate,err='<div class="g-err" id="g-err" role="alert"></div>';let h='';
-  if(g==='email')h=`<h1>Courses Arsenal</h1><p>Entrez votre e-mail : vous recevrez un code de connexion. Pas de mot de passe.</p>
+  if(g==='email')h=`<h1>Home</h1><p>Entrez votre e-mail : vous recevrez un code de connexion. Pas de mot de passe.</p>
     <input id="g-email" type="email" inputmode="email" autocomplete="email" placeholder="prenom@exemple.fr" value="${esc(S.email||'')}" aria-label="E-mail">${err}
     <button class="btn pri" data-act="g-send">Recevoir le code</button>`;
   else if(g==='code')h=`<h1>Votre code</h1><p>Un code a été envoyé à <b>${esc(S.email)}</b>. Il peut mettre une minute à arriver ; pensez aux courriers indésirables.</p>
@@ -97,10 +98,13 @@ function seed(){
 
 /* ---------- Rendu ---------- */
 function render(){
-  const v=S.tab==='reglages'?viewReglages():S.tab==='type'?viewType():S.tab==='magasin'?(S.shop&&shopLists().length?viewShop():(S.shop=null,viewShopPick())):S.tab==='imprimer'?(plist()?viewPrint():(S.plid=null,viewPrintPick())):S.lid&&liste()?viewDetail():(S.lid=null,viewHome());
-  $('view').innerHTML=v;renderBody();renderBar();fitPaper();
-  document.querySelectorAll('.tab').forEach(t=>{if(t.dataset.t===S.tab)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current')});
+  const v=S.tab==='planning'?viewPlanning():S.tab==='reglages'?viewReglages():S.tab==='type'?viewType():S.tab==='magasin'?(S.shop&&shopLists().length?viewShop():(S.shop=null,viewShopPick())):S.tab==='imprimer'?(plist()?viewPrint():(S.plid=null,viewPrintPick())):S.lid&&liste()?viewDetail():(S.lid=null,viewHome());
+  const top=(S.tab==='listes'&&!S.lid)||S.tab==='type'||(S.tab==='magasin'&&!S.shop)||(S.tab==='imprimer'&&!S.plid);
+  $('view').innerHTML=(COURSES.includes(S.tab)&&top?subnav():'')+v;renderBody();renderBar();fitPaper();
+  const grp=COURSES.includes(S.tab)?'courses':S.tab;if(COURSES.includes(S.tab))S.lastC=S.tab;
+  document.querySelectorAll('.tab').forEach(t=>{if(t.dataset.t===grp)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current')});
 }
+function subnav(){return `<div class="subnav"><div class="seg" role="group" aria-label="Courses">${[['listes','Listes'],['type','Liste type'],['magasin','Magasin'],['imprimer','Imprimer']].map(([k,l])=>`<button data-act="ctab" data-c="${k}" aria-pressed="${S.tab===k}">${l}</button>`).join('')}</div></div>`}
 function go(fn){fn();$('scroll').scrollTop=0;render()}
 function renderBody(){const b=$('body');if(!b)return;b.innerHTML=S.tab==='type'?bodyType():S.tab==='magasin'?bodyShop():bodyDetail();refreshCounts();refreshShop()}
 function refreshCounts(){const l=S.tab==='listes'&&liste();if(!l)return;
@@ -239,16 +243,128 @@ function fitPaper(){const w=$('paperwrap'),p=$('paper');if(!w||!p)return;const k
 if(window.ResizeObserver)new ResizeObserver(()=>fitPaper()).observe(document.getElementById('screen'));
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitPaper);
 
+/* ---------- Planning familial : présences ---------- */
+const pad2=n=>String(n).padStart(2,'0');
+const isoD=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+const parseD=s=>{const[y,m,d]=String(s).slice(0,10).split('-').map(Number);return new Date(y,m-1,d)};
+const addD=(s,n)=>{const d=parseD(s);d.setDate(d.getDate()+n);return isoD(d)};
+const todayD=()=>isoD(new Date());
+const mondayOf=s=>addD(s,-((parseD(s).getDay()+6)%7));
+const dowOf=s=>(parseD(s).getDay()+6)%7+1;
+const JL=['L','M','M','J','V','S','D'],JNOM=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
+const jourLong=s=>{const t=parseD(s).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});return t[0].toUpperCase()+t.slice(1)};
+const jourCourt=s=>parseD(s).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
+const PERIODES=[['matin','Matin'],['apres-midi','Après-midi'],['dejeuner','Déjeuner'],['diner','Dîner'],['nuit','Nuit']];
+const STATUT={present:'Présent',absent:'Absent',partiel:'Partiel',nr:'Non renseigné'};
+const membresP=()=>(D.membres||[]).filter(m=>m.actif!==false).sort((a,b)=>(a.ordre||0)-(b.ordre||0));
+const membreP=id=>(D.membres||[]).find(m=>m.id===id);
+const prenomOf=id=>(membreP(id)||{}).prenom||'?';
+function ensureMembres(){
+  if(S.seededM||!Store.loaded()||(D.membres||[]).length)return;
+  S.seededM=true;D.membres=['Claire','Franck','Edouard','Pauline'].map((p,i)=>({id:slug(p),prenom:p,ordre:i,actif:true}));save();
+}
+function modeleDe(mid,jour){
+  const ms=(D.modeles||[]).filter(m=>m.membre===mid&&m.depuis<=jour).sort((a,b)=>b.depuis.localeCompare(a.depuis));
+  return ms[0]||null;
+}
+function cellule(mid,jour,idx){
+  const p=idx?idx.get(mid+'|'+jour):(D.presences||[]).find(x=>x.membre===mid&&x.jour===jour);
+  if(p)return{statut:p.statut,periodes:p.periodes||[],commentaire:p.commentaire||'',src:'saisie'};
+  const m=modeleDe(mid,jour),j=m&&m.jours&&m.jours[dowOf(jour)];
+  if(j&&j.statut&&j.statut!=='nr')return{statut:j.statut,periodes:j.periodes||[],commentaire:'',src:'modele'};
+  return{statut:'nr',periodes:[],commentaire:'',src:'nr'};
+}
+const auRepas=(c,r)=>c.statut==='present'||(c.statut==='partiel'&&c.periodes.includes(r));
+const libPres=c=>!c?'semaine habituelle':c.statut==='partiel'?'Partiel ('+(c.periodes||[]).map(p=>(PERIODES.find(x=>x[0]===p)||[0,p])[1].toLowerCase()).join(', ')+')':STATUT[c.statut]||c.statut;
+function quandTxt(iso){const d=new Date(iso),h=d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});return isoD(d)===todayD()?"aujourd'hui "+h:d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+' '+h}
+function decrire(h){
+  const r=h.apres||h.avant||{};
+  if(h.tbl==='presences')return`${prenomOf(r.membre_id)} · ${jourCourt(r.jour)} : ${libPres(h.avant)} → ${libPres(h.apres)}`;
+  if(h.tbl==='modeles')return`Semaine habituelle de ${prenomOf(r.membre_id)}, à partir du ${jourCourt(r.depuis)}${h.apres?'':' (retirée)'}`;
+  if(h.tbl==='membres_planning'){
+    if(!h.avant)return`Membre ajouté : ${h.apres.prenom}`;
+    if(!h.apres)return`Membre supprimé : ${h.avant.prenom}`;
+    if(h.avant.actif!==false&&h.apres.actif===false)return`Membre retiré du planning : ${h.apres.prenom}`;
+    if(h.avant.actif===false&&h.apres.actif!==false)return`Membre remis dans le planning : ${h.apres.prenom}`;
+    if(h.avant.prenom!==h.apres.prenom)return`Membre renommé : ${h.avant.prenom} → ${h.apres.prenom}`;
+    return`Membre modifié : ${h.apres.prenom}`;
+  }
+  return h.cle;
+}
+function histRow(h){
+  const can=Store.canUndo(h),armed=S.armed==='undo:'+h.id;
+  const tag=h.annule_par?'<span class="tag warn">annulée</span>':h.annulation_de?'<span class="tag">annulation</span>':'';
+  return `<div class="row ro hist"><span class="rt"><span class="rn wrap">${esc(decrire(h))}${tag}</span><span class="rs">${esc(h.auteur)} · ${esc(quandTxt(h.quand))}</span></span>
+    ${can?`<button class="undo${armed?' armed':''}" data-act="undo" data-id="${esc(h.id)}">${armed?(Store.changedSince(h)?'Modifié depuis · confirmer':'Confirmer'):'Annuler'}</button>`:''}</div>`;
+}
+function viewPlanning(){
+  ensureMembres();
+  if(S.pview==='hist')return viewHistorique();
+  const w=S.week||(S.week=mondayOf(todayD())),days=[0,1,2,3,4,5,6].map(i=>addD(w,i)),t=todayD(),ms=membresP();
+  const idx=new Map((D.presences||[]).map(p=>[p.membre+'|'+p.jour,p]));
+  const fin=parseD(days[6]).toLocaleDateString('fr-FR',{day:'numeric',month:'long'});
+  const debut=parseD(w).getMonth()===parseD(days[6]).getMonth()?parseD(w).getDate():parseD(w).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+  let g=`<div class="pg"><div class="pg-h"></div>`+days.map((d,i)=>`<div class="pg-d${d===t?' today':''}"><b>${JL[i]}</b><span>${parseD(d).getDate()}</span></div>`).join('');
+  const cells={};
+  for(const m of ms){
+    g+=`<div class="pg-n">${esc(m.prenom)}</div>`;
+    for(const d of days){const c=cellule(m.id,d,idx);(cells[d]=cells[d]||[]).push(c);
+      const glyph=c.statut==='present'?CHECK:c.statut==='absent'?'–':c.statut==='partiel'?'½':'';
+      g+=`<button class="pc st-${c.statut}${c.src==='saisie'?' ex':''}${c.commentaire?' cm':''}${d===t?' today':''}" data-act="pres" data-m="${esc(m.id)}" data-j="${d}" aria-label="${esc(m.prenom)}, ${esc(jourLong(d))} : ${esc(libPres(c.statut==='nr'?{statut:'nr'}:c))}">${glyph}</button>`}
+  }
+  if(ms.length){
+    for(const [r,l] of [['dejeuner','Déj.'],['diner','Dîner']]){
+      g+=`<div class="pg-n pg-r">${l}</div>`+days.map(d=>{const cs=cells[d]||[],n=cs.filter(c=>auRepas(c,r)).length,nr=cs.filter(c=>c.statut==='nr').length;
+        return `<div class="pg-c${d===t?' today':''}">${n}${nr?`<small>+${nr}?</small>`:''}</div>`}).join('');
+    }
+  }
+  g+='</div>';
+  return `<div class="navrow"><div class="r"><button class="txtbtn" data-act="hist">Historique</button></div></div>
+  <div class="ltitle">Planning</div><div class="lsub">Présences de la semaine${Store.isShared()?` · <span class="sync">${esc(Store.statusText())}</span>`:''}</div>
+  <div class="weeknav"><button class="iconbtn" data-act="wk" data-d="-7" aria-label="Semaine précédente">‹</button>
+    <span class="wk-l">${debut} – ${fin}</span>
+    <button class="iconbtn" data-act="wk" data-d="7" aria-label="Semaine suivante">›</button>
+    ${w!==mondayOf(t)?`<button class="txtbtn" data-act="wk-now">Aujourd'hui</button>`:''}</div>
+  <section class="sec">${ms.length?g:`<div class="emptycard">Ajoutez les membres du foyer dans Réglages.</div>`}</section>
+  <div class="legend"><span><i class="lg st-present">${CHECK}</i>Présent</span><span><i class="lg st-partiel">½</i>Partiel</span><span><i class="lg st-absent">–</i>Absent</span><span><i class="lg st-nr"></i>Non renseigné</span></div>
+  <div class="hint" style="margin:6px 20px 0">Touchez une case pour la modifier. Un point = commentaire ; contour plein = saisi pour ce jour, sinon semaine habituelle. « +2? » = personnes non renseignées.</div>
+  <section class="sec"><div class="group">
+    <button class="addq" data-act="modeles"><span class="plus">↻</span><span>Semaine habituelle</span></button></div></section>
+  <div style="height:24px"></div>`;
+}
+function viewHistorique(){
+  const hs=(D.historique||[]).slice(0,200);
+  return `<div class="navrow"><button class="back" data-act="hist-back"><svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg> Planning</button></div>
+  <div class="ltitle">Historique</div><div class="lsub">Vous pouvez annuler vos propres modifications.</div>
+  <section class="sec">${hs.length?`<div class="group">${hs.map(histRow).join('')}</div>`:'<div class="emptycard">Aucune modification pour l\'instant.</div>'}</section><div style="height:24px"></div>`;
+}
+function openPres(mid,jour){
+  const c=cellule(mid,jour);
+  openSheet('pres',{membre:mid,jour,statut:c.statut==='nr'?'':c.statut,periodes:[...c.periodes],commentaire:c.commentaire,src:c.src,init:JSON.stringify([c.statut==='nr'?'':c.statut,c.periodes,c.commentaire])});
+}
+function presModifiee(d){return JSON.stringify([d.statut,d.periodes,d.commentaire])!==d.init}
+function savePres(d){
+  if(!d.statut){$('f-err').textContent='Choisissez Présent, Absent ou Partiel';return false}
+  if(d.statut==='partiel'&&!d.periodes.length){$('f-err').textContent='Cochez au moins une période';return false}
+  if(!presModifiee(d))return true;
+  const o={membre:d.membre,jour:d.jour,statut:d.statut,periodes:d.statut==='partiel'?PERIODES.map(p=>p[0]).filter(p=>d.periodes.includes(p)):[],commentaire:(d.commentaire||'').trim()};
+  const i=D.presences.findIndex(x=>x.membre===o.membre&&x.jour===o.jour);i>=0?D.presences[i]=o:D.presences.push(o);
+  save();return true;
+}
+const semaineVide=()=>Object.fromEntries([1,2,3,4,5,6,7].map(j=>[j,{statut:'nr',periodes:[]}]));
+
 /* Réglages */
+function membresSection(){ensureMembres();return `<section class="sec"><div class="sec-h">Membres du planning</div><div class="group">${membresP().map(m=>`<div class="row" role="button" tabindex="0" data-act="membre-edit" data-id="${esc(m.id)}"><span class="th" style="--u:var(--accent)">${esc(m.prenom[0]||'?')}</span><span class="rt"><span class="rn">${esc(m.prenom)}</span></span><span class="chev" aria-hidden="true">›</span></div>`).join('')}
+    <button class="addq" data-act="membre-add"><span class="plus">+</span><span>Ajouter un membre</span></button></div><div class="hint">Chacun a sa ligne dans le planning, même sans compte ni téléphone.</div></section>`}
 function viewReglages(){
   const head=`<div class="navrow"></div><div class="ltitle">Réglages</div>`;
-  if(!Store.isShared())return head+`<div class="lsub">Mode démonstration</div>
+  if(!Store.isShared())return head+`<div class="lsub">Mode démonstration</div>${membresSection()}
     <section class="sec"><div class="emptycard">Cette version fonctionne sur cet appareil uniquement. Une fois Supabase configuré (voir le guide de mise en ligne), chaque membre du foyer se connecte avec son e-mail et les listes sont partagées en direct.</div></section>
     <div class="foot"><button data-act="reset" id="reset">Revenir au fichier d'origine</button></div>`;
   const p=Store.profile()||{};
   setTimeout(async()=>{try{const m=await Store.members(),e=$('members');if(e)e.innerHTML=m.map(x=>`<div class="row ro"><span class="th" style="--u:var(--accent)">${esc((x.prenom||'?')[0])}</span><span class="rt"><span class="rn">${esc(x.prenom)}${x.moi?'<span class="tag">vous</span>':''}</span></span></div>`).join('')}catch(e){}
     const em=await Store.email(),ee=$('my-email');if(ee)ee.textContent=em},0);
-  return head+`<div class="lsub sync">${esc(Store.statusText())}</div>
+  return head+`<div class="lsub sync">${esc(Store.statusText())}</div>${membresSection()}
   <section class="sec"><div class="sec-h">Moi</div><div class="group">
     <div class="row" role="button" tabindex="0" data-act="set-prenom"><span class="rt"><span class="rs">Prénom</span><span class="rn">${esc(p.prenom||'')}</span></span><span class="chev" aria-hidden="true">›</span></div>
     <div class="row ro"><span class="rt"><span class="rs">E-mail</span><span class="rn" id="my-email">…</span></span></div></div></section>
@@ -325,7 +441,7 @@ function defaultName(){return 'Courses du '+new Date().toLocaleDateString('fr-FR
 function openSheet(type,draft){S.sheet=type;S.draft=draft;S.armed=false;drawSheet();$('screen').classList.add('open');
   const f=$('sheet').querySelector('[data-focus]');if(f)setTimeout(()=>f.focus({preventScroll:true}),320)}
 function closeSheet(){$('screen').classList.remove('open');S.sheet=null;if(S.dirty){S.dirty=false;setTimeout(soft,0)}}
-function drawSheet(){const sh=$('sheet'),b=sh.querySelector('.sh-body'),y=b?b.scrollTop:0;sh.className='sheet'+(S.sheet==='menu'?' auto':'');sh.innerHTML=SHEETS[S.sheet]();const n=sh.querySelector('.sh-body');if(n)n.scrollTop=y}
+function drawSheet(){const sh=$('sheet'),b=sh.querySelector('.sh-body'),y=b?b.scrollTop:0;sh.className='sheet'+(['menu','mpick'].includes(S.sheet)?' auto':'');sh.innerHTML=SHEETS[S.sheet]();const n=sh.querySelector('.sh-body');if(n)n.scrollTop=y}
 const nav=(title,ok='OK')=>`<div class="sh-nav"><button data-act="sh-cancel">Annuler</button><b id="sh-title">${esc(title)}</b><button class="ok" data-act="sh-ok">${ok}</button></div>`;
 const rayonOpts=sel=>[...D.rayons].sort((a,b)=>(a.ordre??999)-(b.ordre??999)).map(r=>`<option value="${r.id}"${r.id===sel?' selected':''}>${esc(r.nom)}${r.ordre!=null?' · '+r.ordre:''}</option>`).join('');
 const uniteOpts=sel=>UNITES.concat(UNITES.includes(sel)?[]:[sel]).map(x=>`<option${x===sel?' selected':''}>${esc(x)}</option>`).join('');
@@ -377,6 +493,31 @@ const SHEETS={
     <div class="hint">${esc(rest.slice(0,8).map(x=>x.nom).join(', '))}${rest.length>8?'…':''}</div>`:''}
     <div class="hint" style="margin-top:14px">${shopLists().length>1?'Les listes passeront':'La liste passera'} dans l'historique.</div></div>`},
   prenom(){return nav('Votre prénom')+`<div class="sh-body"><div class="f-group" style="margin-top:6px"><div class="f-row full"><input id="f-nom" data-k="nom" data-focus value="${esc(S.draft.nom)}" aria-label="Prénom"></div></div><div class="f-err" id="f-err"></div></div>`},
+  pres(){const d=S.draft,hs=(D.historique||[]).filter(h=>h.cle==='p:'+d.membre+':'+d.jour).slice(0,5);
+    const sg=(v,l)=>`<button data-act="set" data-k="statut" data-v="${v}" aria-pressed="${d.statut===v}">${l}</button>`;
+    return nav(prenomOf(d.membre))+`<div class="sh-body">
+    <div class="daynav"><button class="iconbtn" data-act="pres-day" data-n="-1" aria-label="Jour précédent">‹</button><b>${esc(jourLong(d.jour))}</b><button class="iconbtn" data-act="pres-day" data-n="1" aria-label="Jour suivant">›</button></div>
+    <div class="seg big" role="group" aria-label="Présence">${sg('present','Présent')}${sg('partiel','Partiel')}${sg('absent','Absent')}</div>
+    ${d.statut==='partiel'?`<div class="f-label">Présent le…</div><div class="chips2">${PERIODES.map(([k,l])=>`<button class="chip2" data-act="per" data-p="${k}" aria-pressed="${d.periodes.includes(k)}">${l}</button>`).join('')}</div>`:''}
+    <div class="f-err" id="f-err"></div>
+    <div class="f-label">Commentaire</div><div class="f-group"><div class="f-row"><textarea id="f-com" data-k="commentaire" placeholder="Ex. rentre tard, avec un ami…" aria-label="Commentaire">${esc(d.commentaire)}</textarea></div></div>
+    <div class="hint">${d.src==='saisie'?'Saisi pour ce jour.':d.src==='modele'?'Repris de la semaine habituelle.':'Rien de renseigné pour ce jour.'}</div>
+    ${d.src==='saisie'?`<button class="del" data-act="pres-reset" style="color:var(--accent)">Revenir à la semaine habituelle</button>`:''}
+    ${hs.length?`<div class="f-label">Historique de ce jour</div><div class="group">${hs.map(histRow).join('')}</div>`:''}</div>`},
+  mpick(){return `<div class="acts"><div class="cap">Semaine habituelle de…</div>${membresP().map(m=>`<button data-act="modele-open" data-m="${esc(m.id)}">${esc(m.prenom)}</button>`).join('')}</div>
+    <div class="acts"><button class="bold" data-act="sh-cancel">Annuler</button></div>`},
+  modele(){const d=S.draft;return nav('Semaine de '+prenomOf(d.membre),'Enregistrer')+`<div class="sh-body">
+    <div class="f-group" style="margin-top:6px"><div class="f-row"><label for="f-dep">À partir du</label><input id="f-dep" type="date" data-k="depuis" min="${todayD()}" value="${d.depuis}"></div></div>
+    <div class="hint">Les jours déjà saisis un par un restent tels quels. Les semaines passées ne changent pas.</div>
+    ${[1,2,3,4,5,6,7].map(j=>{const x=d.jours[j];const b=(v,l)=>`<button data-act="mset" data-j="${j}" data-v="${v}" aria-pressed="${x.statut===v}">${l}</button>`;
+      return `<div class="f-label">${JNOM[j-1]}</div><div class="seg" role="group" aria-label="${JNOM[j-1]}">${b('present','Présent')}${b('partiel','Partiel')}${b('absent','Absent')}${b('nr','—')}</div>
+      ${x.statut==='partiel'?`<div class="chips2">${PERIODES.map(([k,l])=>`<button class="chip2" data-act="mper" data-j="${j}" data-p="${k}" aria-pressed="${x.periodes.includes(k)}">${l}</button>`).join('')}</div>`:''}`}).join('')}
+    <div class="hint">« — » : rien d'habituel ce jour-là.</div>
+    <div class="f-err" id="f-err"></div></div>`},
+  membre(){const d=S.draft;return nav(d.id?'Membre':'Nouveau membre')+`<div class="sh-body">
+    <div class="f-group" style="margin-top:6px"><div class="f-row full"><input id="f-nom" data-k="prenom" data-focus value="${esc(d.prenom)}" placeholder="Prénom" aria-label="Prénom"></div></div>
+    <div class="f-err" id="f-err"></div>
+    ${d.id?`<button class="del${S.armed?' armed':''}" data-act="membre-del">${S.armed?'Confirmer le retrait':'Retirer du planning'}</button><div class="hint">Son historique est conservé.</div>`:''}</div>`},
   rename(){return nav('Renommer')+`<div class="sh-body"><div class="f-group" style="margin-top:6px"><div class="f-row full"><input id="f-nom" data-k="nom" data-focus value="${esc(S.draft.nom)}" aria-label="Nom de la liste"></div></div><div class="f-err" id="f-err"></div></div>`},
   menu(){const l=liste(),done=l.statut==='terminee';return `<div class="acts"><div class="cap">${esc(l.nom)}</div>
       <button data-act="m-rename">Renommer</button><button data-act="m-dup">Dupliquer</button>
@@ -411,13 +552,46 @@ const COMMIT={
     save();closeSheet();go(()=>{S.shop=null;S.pick=null;S.tab='listes';S.lid=nl?nl.id:null;S.mode='liste';S.q=''});
     toast(nl?`Courses terminées · ${plural(rest.length,'article')} reporté${rest.length>1?'s':''}`:'Courses terminées')},
   async prenom(){if(!needName())return;try{await Store.setPrenom(S.draft.nom.trim());closeSheet();render();toast('Prénom modifié')}catch(e){$('f-err').textContent=gateMsg(e)}},
+  pres(){if(savePres(S.draft)){closeSheet();render()}},
+  modele(){const d=S.draft,e=$('f-err');
+    if(!d.depuis||d.depuis<todayD()){e.textContent='La date ne peut pas être dans le passé';return}
+    for(let j=1;j<=7;j++)if(d.jours[j].statut==='partiel'&&!d.jours[j].periodes.length){e.textContent=`${JNOM[j-1]} : cochez au moins une période`;return}
+    const jours=Object.fromEntries([1,2,3,4,5,6,7].map(j=>[j,{statut:d.jours[j].statut,periodes:d.jours[j].statut==='partiel'?PERIODES.map(p=>p[0]).filter(p=>d.jours[j].periodes.includes(p)):[]}]));
+    const o={membre:d.membre,depuis:d.depuis,jours},i=D.modeles.findIndex(x=>x.membre===o.membre&&x.depuis===o.depuis);i>=0?D.modeles[i]=o:D.modeles.push(o);
+    save();closeSheet();render();toast(`Semaine habituelle de ${prenomOf(d.membre)} enregistrée`)},
+  membre(){const d=S.draft,p=(d.prenom||'').trim();if(!p){$('f-err').textContent='Indiquez un prénom';return}
+    if(d.id){const m=membreP(d.id);if(m)m.prenom=p}
+    else{let id=slug(p),i=2;while(membreP(id))id=slug(p)+'-'+i++;const old=(D.membres||[]).find(m=>m.actif===false&&m.prenom.toLowerCase()===p.toLowerCase());
+      if(old){old.actif=true}else D.membres.push({id,prenom:p,ordre:Math.max(-1,...D.membres.map(m=>m.ordre||0))+1,actif:true})}
+    save();closeSheet();render();toast(d.id?'Prénom modifié':`${p} ajouté au planning`)},
   rename(){if(!needName())return;liste().nom=S.draft.nom.trim();save();closeSheet();render()}
 };
 
 /* ---------- Événements ---------- */
 const ACTS={
   tab(el){const t=el.dataset.t;S.armed=false;
-    go(()=>{if(S.tab===t){S.lid=null;if(t==='magasin'){S.shop=null;S.pick=null}if(t==='imprimer')S.plid=null}S.tab=t;S.q='';S.u='tout'})},
+    go(()=>{if(t==='courses'){if(COURSES.includes(S.tab)){S.lid=null;if(S.tab==='imprimer')S.plid=null}else S.tab=S.lastC||'listes'}
+      else{if(S.tab===t&&t==='planning'){S.pview=null;S.week=null}S.tab=t}S.q='';S.u='tout'})},
+  ctab(el){S.armed=false;go(()=>{S.tab=el.dataset.c;S.q='';S.u='tout'})},
+  wk(el){S.week=addD(S.week,+el.dataset.d);render()},
+  'wk-now'(){S.week=mondayOf(todayD());render()},
+  pres(el){openPres(el.dataset.m,el.dataset.j)},
+  per(el){const d=S.draft,p=el.dataset.p;d.periodes=d.periodes.includes(p)?d.periodes.filter(x=>x!==p):d.periodes.concat(p);drawSheet()},
+  'pres-day'(el){const d=S.draft;if(!savePres(d))return;S.dirty=true;openPres(d.membre,addD(d.jour,+el.dataset.n))},
+  'pres-reset'(){const d=S.draft;D.presences=D.presences.filter(x=>!(x.membre===d.membre&&x.jour===d.jour));save();closeSheet();render();toast('Revenu à la semaine habituelle')},
+  hist(){go(()=>{S.pview='hist'})},
+  'hist-back'(){go(()=>{S.pview=null})},
+  undo(el){const h=(D.historique||[]).find(x=>x.id===el.dataset.id);if(!h)return;
+    if(S.armed!=='undo:'+h.id){S.armed='undo:'+h.id;S.sheet?drawSheet():soft();return}
+    S.armed=false;if(Store.undo(h))toast('Modification annulée');if(S.sheet){closeSheet();render()}else soft()},
+  modeles(){if(!membresP().length){toast('Ajoutez d\'abord les membres dans Réglages');return}openSheet('mpick',{})},
+  'modele-open'(el){const m=el.dataset.m,cur=modeleDe(m,todayD()),j=semaineVide();if(cur)for(const k in cur.jours)j[k]={statut:cur.jours[k].statut||'nr',periodes:[...(cur.jours[k].periodes||[])]};
+    closeSheet();setTimeout(()=>openSheet('modele',{membre:m,depuis:todayD(),jours:j}),220)},
+  mset(el){const x=S.draft.jours[el.dataset.j];x.statut=el.dataset.v;if(x.statut!=='partiel')x.periodes=[];drawSheet()},
+  mper(el){const x=S.draft.jours[el.dataset.j],p=el.dataset.p;x.periodes=x.periodes.includes(p)?x.periodes.filter(y=>y!==p):x.periodes.concat(p);drawSheet()},
+  'membre-edit'(el){const m=membreP(el.dataset.id);if(m)openSheet('membre',{...m})},
+  'membre-add'(){openSheet('membre',{id:'',prenom:''})},
+  'membre-del'(){if(!S.armed){S.armed=true;drawSheet();return}const m=membreP(S.draft.id);if(m){m.actif=false;save()}closeSheet();render();toast(`${S.draft.prenom} retiré du planning`)},
   'print-open'(){const l=liste();if(!l.lignes.length){toast("Ajoutez d'abord des articles à la liste");return}go(()=>{S.tab='imprimer';S.plid=l.id})},
   'print-pick'(el){go(()=>{S.plid=el.dataset.id})},
   'print-back'(){go(()=>{S.plid=null})},

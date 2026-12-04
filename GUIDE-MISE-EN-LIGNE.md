@@ -19,7 +19,8 @@ Comptez 20 à 30 minutes. Les étapes marquées 👤 sont à faire par vous (cr�
 1. Menu de gauche → **SQL Editor** → **New query**.
 2. Collez tout le contenu du fichier [`supabase/schema.sql`](supabase/schema.sql) → **Run**.
 3. Résultat attendu : « Success. No rows returned ».
-4. Si le projet a été créé avec une ancienne version de `schema.sql` (sans la partie « Droits d'accès »), exécutez aussi [`supabase/droits.sql`](supabase/droits.sql) de la même façon.
+4. Exécutez aussi [`supabase/planning.sql`](supabase/planning.sql) (tables du planning et de l'historique).
+5. Si le projet a été créé avec une ancienne version de `schema.sql` (sans la partie « Droits d'accès »), exécutez aussi [`supabase/droits.sql`](supabase/droits.sql) de la même façon.
 
 Envoi des e-mails : les projets récents exigent un SMTP personnel pour modifier les modèles. Solution retenue : un compte Gmail dédié avec un mot de passe d'application (`smtp.gmail.com`, port 465).
 
