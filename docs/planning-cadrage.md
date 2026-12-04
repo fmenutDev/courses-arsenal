@@ -90,4 +90,13 @@ Saisie : les invités d'un membre dans sa case du jour ; les invités du foyer e
 | PL38 | Onglet | **Tâches devient un onglet** : Planning · Tâches · Courses · Réglages. Le nombre de tâches du jour et en retard s'affiche en rouge sur l'onglet. La pastille d'une case ouvre l'onglet Tâches filtré. |
 | PL37 | Autres règles | Sans personne désignée = « À attribuer ». Obligatoire ou facultative (une facultative n'est jamais en retard). Urgence manuelle. Heure limite facultative. |
 
+## 8. Repas (étape P5, 04/12/2026)
+
+| # | Sujet | Décision |
+|---|---|---|
+| PL39 | Contenu | **Le menu seulement** (texte libre), pour le déjeuner et le dîner. |
+| PL40 | Saisie et affichage | Dans la fenêtre **Repas** (toucher le nombre de convives) ; un point vert sous le nombre quand un menu est saisi ; liste « Repas de la semaine » sous la grille, jour par jour avec les convives. |
+| PL41 | Menus habituels | Non pour l'instant. |
+| PL42 | Lien courses | Aucun pour l'instant (PL9). |
+
 Historique : il couvre le planning (présences, semaine habituelle, membres). Les courses gardent leur suivi simple (« pris par … », « ajouté par … »).
