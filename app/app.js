@@ -2,7 +2,7 @@ const UNIVERS={alimentaire:{nom:'Alimentaire',c:'--u-alim'},entretien:{nom:'Entr
 const UNITES=['unité','kg','g','filet','pack','bouteille','litre','boîte','sachet'];
 const CHECK='<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.3 5.8 10 11 4"/></svg>';
 let BASE=null,D=null;
-const VERSION_APP='15';
+const VERSION_APP='16';
 const COURSES=['listes','type','magasin','imprimer'];
 const S={tab:'planning',pview:null,week:null,lastC:'listes',lid:null,mode:'catalogue',q:'',u:'tout',open:new Set(),sheet:null,draft:null,armed:false,shop:null,pick:null,hide:false,plid:null,popt:{blank:true}};
 
@@ -587,6 +587,61 @@ async function pushMaj(patch){const e=S.notif;if(!e||e.etat!=='actif')return;
   remplirNotif()}
 if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='ouvrir'&&!S.gate)go(()=>{S.tab='taches';S.tf={m:'',done:false,j:null}})});
 
+/* ---------- Où est mon téléphone ? ---------- */
+const MOTIFS={heure:'Heure fixe',appli:"Ouverture d'une appli",depart:'Départ de la maison',arrivee:'Arrivée à la maison',chargeur:'Chargeur débranché',voiture:'Voiture connectée',zypan:'SMS ZYPAN',manuel:'Envoi manuel'};
+const motifTxt=m=>{m=String(m||'manuel');if(m.startsWith('batterie'))return'Batterie sous '+(m.match(/\d+/)||['?'])[0]+' %';return MOTIFS[m]||m};
+const ilya=iso=>{const n=Math.round((Date.now()-new Date(iso).getTime())/6e4);if(n<1)return"à l'instant";if(n<60)return`il y a ${n} min`;const h=Math.floor(n/60);return`il y a ${h} h${n%60?' '+String(n%60).padStart(2,'0'):''}`};
+const heureTxt2=iso=>new Date(iso).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+const urlPlans=p=>`https://maps.apple.com/?ll=${p.lat},${p.lon}&q=${encodeURIComponent('Mon téléphone')}`;
+const urlItin=p=>`https://maps.apple.com/?daddr=${p.lat},${p.lon}`;
+async function empreinteComplete(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+function chargerCarte(){return new Promise((ok,ko)=>{if(window.L)return ok();
+  const c=document.createElement('link');c.rel='stylesheet';c.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';document.head.appendChild(c);
+  const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';s.onload=ok;s.onerror=ko;document.head.appendChild(s)})}
+function viewTelephone(){
+  const head=`<div class="navrow"><button class="back" data-act="tel-back"><svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg> Réglages</button>
+    <div class="r"><button class="txtbtn" data-act="tel-refresh">Actualiser</button></div></div>
+  <div class="ltitle sm">Où est mon téléphone ?</div><div class="lsub">Positions des 8 dernières heures</div>`;
+  if(!Store.isShared())return head+`<section class="sec"><div class="emptycard">Disponible une fois Home connectée à Supabase (mode partagé).</div></section>`;
+  setTimeout(remplirTel,0);
+  return head+`<div id="telmap" class="telmap" hidden></div><div id="tel"><section class="sec"><div class="emptycard">Chargement…</div></section></div><div style="height:24px"></div>`;
+}
+async function remplirTel(){
+  const el=$('tel');if(!el)return;
+  clearTimeout(S.telTimer);S.telTimer=setTimeout(()=>{if(S.tab==='reglages'&&S.rview==='tel')remplirTel()},60000);
+  let pos=[],j=null;
+  try{[pos,j]=await Promise.all([Store.telPositions(),Store.telJeton()])}catch(e){el.innerHTML=`<section class="sec"><div class="emptycard">Impossible de lire les positions. Vérifiez la connexion, puis touchez « Actualiser ».</div></section>`;return}
+  S.telData={pos,j};const last=pos[0];
+  let h='';
+  if(last)h+=`<section class="sec"><div class="sec-h">Dernière position</div><div class="group">
+      <div class="row ro"><span class="th" style="--u:var(--accent)">📍</span><span class="rt"><span class="rn">${esc(ilya(last.quand))} · ${esc(heureTxt2(last.quand))}</span>
+      <span class="rs">${esc(motifTxt(last.motif))}${last.batterie!=null?' · batterie '+last.batterie+' %':''}</span></span></div></div>
+      <div class="btnrow"><a class="btn sec" href="${urlItin(last)}" target="_blank" rel="noopener">Itinéraire</a><a class="btn sec" href="https://www.icloud.com/find" target="_blank" rel="noopener">Faire sonner</a></div>
+      <div class="hint">Ou envoyez <b>ZYPAN</b> par SMS au téléphone, depuis n'importe quel téléphone : il parle à voix haute et répond avec sa position.</div></section>
+    <section class="sec"><div class="sec-h">Trace des 8 dernières heures</div><div class="group">${pos.map(p=>`<a class="row" href="${urlPlans(p)}" target="_blank" rel="noopener"><span class="rt"><span class="rn">${esc(heureTxt2(p.quand))} · ${esc(motifTxt(p.motif))}</span>
+      <span class="rs">${p.batterie!=null?'Batterie '+p.batterie+' % · ':''}voir dans Plans</span></span><span class="chev" aria-hidden="true">›</span></a>`).join('')}</div></section>`;
+  else h+=`<section class="sec"><div class="emptycard">Aucune position reçue ces 8 dernières heures.${j?'':' Le raccourci de l\'iPhone n\'est pas encore installé.'}</div></section>`;
+  h+=`<section class="sec"><div class="sec-h">Raccourci de l'iPhone</div><div class="group"><div class="row ro"><span class="rt">
+      <span class="rn">${j?'Jeton actif':'Aucun jeton'}</span><span class="rs">${j?`Créé le ${esc(new Date(j.cree).toLocaleDateString('fr-FR'))}${j.cree_par?' par '+esc(j.cree_par):''} · ${j.dernier_envoi?'dernier envoi '+esc(ilya(j.dernier_envoi)):'aucun envoi reçu'}`:'Le raccourci ne peut pas encore envoyer la position.'}</span></span></div>
+      <button class="addq" data-act="tel-jeton"${S.armed==='tel'?' style="color:var(--danger)"':''}><span class="plus">${j?'↻':'+'}</span><span>${!j?'Créer le jeton du raccourci':S.armed==='tel'?"Confirmer : l'ancien raccourci ne pourra plus envoyer":'Remplacer le jeton'}</span></button></div>
+    ${S.telNew?`<div class="tokbox"><div class="f-label" style="padding-top:0">Adresse d'envoi</div><code id="tel-url">${esc(window.COURSES_CONFIG.supabaseUrl)}/functions/v1/position</code><button class="txtbtn" data-act="tel-copy" data-k="tel-url">Copier</button>
+      <div class="f-label">Jeton (à copier maintenant : il ne sera plus affiché)</div><code id="tel-tok">${esc(S.telNew)}</code><button class="txtbtn" data-act="tel-copy" data-k="tel-tok">Copier</button></div>`:''}
+    <div class="hint">Le guide pas à pas d'installation des raccourcis sur l'iPhone est fourni à part. Le jeton est comme un mot de passe : ne le partagez pas.</div></section>`;
+  el.innerHTML=h;
+  const mapEl=$('telmap');if(!mapEl)return;
+  if(!pos.length){mapEl.hidden=true;return}
+  try{await chargerCarte()}catch(e){mapEl.hidden=true;return}
+  if(!$('telmap'))return;mapEl.hidden=false;
+  if(S.telMap){try{S.telMap.remove()}catch(e){}}
+  const m=L.map(mapEl,{zoomControl:true});S.telMap=m;
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+  const pts=[...pos].reverse().map(p=>[p.lat,p.lon]);
+  if(pts.length>1)L.polyline(pts,{color:'#1E7A4C',weight:3,opacity:.6}).addTo(m);
+  pos.slice(1).forEach(p=>L.circleMarker([p.lat,p.lon],{radius:5,color:'#1E7A4C',weight:2,fillColor:'#fff',fillOpacity:1}).bindPopup(`${heureTxt2(p.quand)} · ${motifTxt(p.motif)}`).addTo(m));
+  L.circleMarker([last.lat,last.lon],{radius:9,color:'#fff',weight:3,fillColor:'#D2372C',fillOpacity:1}).bindPopup(`Dernière position · ${heureTxt2(last.quand)}`).addTo(m);
+  if(pts.length>1)m.fitBounds(pts,{padding:[30,30],maxZoom:17});else m.setView(pts[0],16);
+}
+
 /* Réglages */
 function membresSection(){ensureMembres();return `<section class="sec"><div class="sec-h">Membres du planning</div><div class="group">${membresP().map(m=>`<div class="row" role="button" tabindex="0" data-act="membre-edit" data-id="${esc(m.id)}"><span class="th" style="--u:var(--accent)">${esc(m.prenom[0]||'?')}</span><span class="rt"><span class="rn">${esc(m.prenom)}</span></span><span class="chev" aria-hidden="true">›</span></div>`).join('')}
     <button class="addq" data-act="membre-add"><span class="plus">+</span><span>Ajouter un membre</span></button></div><div class="hint">Chacun a sa ligne dans le planning, même sans compte ni téléphone.</div></section>
@@ -595,7 +650,9 @@ function membresSection(){ensureMembres();return `<section class="sec"><div clas
     <div class="hint">Les présences qui se répètent chaque semaine. Le planning les reprend automatiquement ; on ne saisit que les exceptions.</div></section>
   <section class="sec"><div class="sec-h">Historique</div><div class="group">
     <button class="addq" data-act="hist"><span class="plus">↺</span><span>Historique du planning</span></button></div>
-    <div class="hint">Qui a changé quoi, et annulation de vos propres modifications.</div></section>`}
+    <div class="hint">Qui a changé quoi, et annulation de vos propres modifications.</div></section>
+  <section class="sec"><div class="sec-h">Téléphone</div><div class="group">
+    <button class="addq" data-act="tel"><span class="plus">📍</span><span>Où est mon téléphone ?</span></button></div></section>`}
 function glyphPartiel(ps){
   const d=ps.includes('dejeuner'),n=ps.includes('diner');
   if(d&&n)return '<span class="pt2">Déj<br>Dîn</span>';
@@ -605,6 +662,7 @@ function glyphPartiel(ps){
 }
 function viewReglages(){
   if(S.rview==='hist')return viewHistorique();
+  if(S.rview==='tel')return viewTelephone();
   const head=`<div class="navrow"></div><div class="ltitle">Réglages</div>`;
   if(!Store.isShared())return head+`<div class="lsub">Mode démonstration</div>${membresSection()}
     <section class="sec"><div class="emptycard">Cette version fonctionne sur cet appareil uniquement. Une fois Supabase configuré (voir le guide de mise en ligne), chaque membre du foyer se connecte avec son e-mail et les listes sont partagées en direct.</div></section>
@@ -921,7 +979,7 @@ const COMMIT={
 const ACTS={
   tab(el){const t=el.dataset.t;S.armed=false;
     go(()=>{if(t==='courses'){if(COURSES.includes(S.tab)){S.lid=null;if(S.tab==='imprimer')S.plid=null}else S.tab=S.lastC||'listes'}
-      else{if(S.tab===t&&t==='planning')S.week=null;if(t==='taches'&&(S.tab===t||!S.tf))S.tf={m:'',done:false,j:null};if(S.tab===t&&t==='reglages')S.rview=null;S.tab=t}S.q='';S.u='tout'})},
+      else{if(S.tab===t&&t==='planning')S.week=null;if(S.tab===t&&t==='reglages'){S.rview=null;S.telNew=null}if(t==='taches'&&(S.tab===t||!S.tf))S.tf={m:'',done:false,j:null};if(S.tab===t&&t==='reglages')S.rview=null;S.tab=t}S.q='';S.u='tout'})},
   ctab(el){S.armed=false;go(()=>{S.tab=el.dataset.c;S.q='';S.u='tout'})},
   wk(el){S.week=addD(S.week,+el.dataset.d);render()},
   'wk-now'(){S.week=mondayOf(todayD());render()},
@@ -1023,6 +1081,14 @@ const ACTS={
   async 'n-test'(){toast('Envoi…');try{const r=await Store.pushTest()||{};S.nDiag=r.envoyes?'':`Abonnements trouvés : ${r.abonnements??'?'}. ${(r.erreurs||[]).join(' / ')||'Aucun détail.'}`;
       toast(r.envoyes?'Notification envoyée':'Envoi impossible : voir le détail');remplirNotif()}catch(x){S.nDiag='Appel de la fonction impossible : '+String(x&&x.message||x);toast("L'envoi d'essai a échoué");remplirNotif()}},
   'n-pref'(el){pushMaj({prefs:{[el.dataset.k]:el.dataset.v==='1'}})},
+  tel(){S.armed=false;S.telNew=null;go(()=>{S.rview='tel'})},
+  'tel-back'(){clearTimeout(S.telTimer);if(S.telMap){try{S.telMap.remove()}catch(e){}S.telMap=null}S.telNew=null;go(()=>{S.rview=null})},
+  'tel-refresh'(){remplirTel();toast('Actualisé')},
+  async 'tel-jeton'(){if(S.telData&&S.telData.j&&S.armed!=='tel'){S.armed='tel';remplirTel();return}S.armed=false;
+    const b=crypto.getRandomValues(new Uint8Array(24)),tok=btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    try{await Store.telSetJeton(await empreinteComplete(tok),Store.prenom()||null);S.telNew=tok;toast('Jeton créé : copiez-le maintenant')}catch(x){toast('Création impossible. Vérifiez la connexion.')}remplirTel()},
+  'tel-copy'(el){const e=$(el.dataset.k);if(!e)return;const t=e.textContent;const sel=()=>{const r=document.createRange();r.selectNodeContents(e);const s=getSelection();s.removeAllRanges();s.addRange(r)};
+    try{navigator.clipboard.writeText(t).then(()=>toast('Copié'),()=>{sel();toast('Texte sélectionné, copiez-le')})}catch(x){sel();toast('Texte sélectionné, copiez-le')}},
   'set-prenom'(){openSheet('prenom',{nom:Store.prenom()})},
   'copy-code'(){const c=(Store.profile()||{}).code||'';const sel=()=>{const r=document.createRange();r.selectNodeContents($('code'));const s=getSelection();s.removeAllRanges();s.addRange(r)};
     try{navigator.clipboard.writeText(c).then(()=>toast('Code copié'),()=>{sel();toast('Code sélectionné, copiez-le')})}catch(e){sel();toast('Code sélectionné, copiez-le')}},

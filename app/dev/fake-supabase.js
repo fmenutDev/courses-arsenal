@@ -7,14 +7,14 @@
   const DBK = 'fake-sb-db', SK = 'fake-sb-session';
   const bc = new BroadcastChannel('fake-sb');
   const listeners = [];
-  const load = () => Object.assign({ users: {}, foyers: [], membres: [], articles: [], listes: [], lignes: [], membres_planning: [], presences: [], modeles: [], invites: [], evenements: [], taches: [], repas: [], historique: [] }, JSON.parse(localStorage.getItem(DBK) || 'null') || {});
+  const load = () => Object.assign({ users: {}, foyers: [], membres: [], articles: [], listes: [], lignes: [], membres_planning: [], presences: [], modeles: [], invites: [], evenements: [], taches: [], repas: [], telephone_jeton: [], positions: [], push_abonnements: [], historique: [] }, JSON.parse(localStorage.getItem(DBK) || 'null') || {});
   const store = db => localStorage.setItem(DBK, JSON.stringify(db));
   const session = () => JSON.parse(sessionStorage.getItem(SK) || 'null');
   const uid = () => (session() || {}).user?.id;
   const myFoyer = db => (db.membres.find(m => m.user_id === uid()) || {}).foyer_id;
   const offline = () => window.FAKE_OFFLINE ? { data: null, error: { message: 'Failed to fetch' } } : null;
   const PK = { articles: ['foyer_id', 'id'], listes: ['foyer_id', 'id'], lignes: ['foyer_id', 'liste_id', 'id'],
-    membres_planning: ['foyer_id', 'id'], presences: ['foyer_id', 'membre_id', 'jour'], modeles: ['foyer_id', 'membre_id', 'depuis'], invites: ['foyer_id', 'jour', 'membre_id'], evenements: ['foyer_id', 'id'], taches: ['foyer_id', 'id'], repas: ['foyer_id', 'jour', 'repas'], historique: ['foyer_id', 'id'] };
+    membres_planning: ['foyer_id', 'id'], presences: ['foyer_id', 'membre_id', 'jour'], modeles: ['foyer_id', 'membre_id', 'depuis'], invites: ['foyer_id', 'jour', 'membre_id'], evenements: ['foyer_id', 'id'], taches: ['foyer_id', 'id'], repas: ['foyer_id', 'jour', 'repas'], telephone_jeton: ['foyer_id'], positions: ['id'], historique: ['foyer_id', 'id'] };
   const same = (t, a, b) => PK[t].every(c => a[c] === b[c]);
   const emit = msg => { bc.postMessage(msg); setTimeout(() => deliver(msg), 0) };
   const deliver = msg => listeners.forEach(l => { if (l.table === msg.table) l.cb({ eventType: msg.eventType, new: msg.new, old: msg.old }) });
@@ -31,8 +31,10 @@
     select() { this.op = 'select'; return this }
     eq(c, v) { this.f.push([c, v]); return this }
     order() { return this }
+    gte(c, v) { this.g = [c, v]; return this }
+    maybeSingle() { this.one = true; return this }
     limit() { return this }
-    upsert(rows) { this.op = 'upsert'; this.rows = rows; return this }
+    upsert(rows) { this.op = 'upsert'; this.rows = Array.isArray(rows) ? rows : [rows]; return this }
     delete() { this.op = 'delete'; return this }
     then(ok, ko) { return delay(this.run()).then(ok, ko) }
     run() {
@@ -40,7 +42,7 @@
       const db = load(), f = myFoyer(db), t = this.t;
       if (!uid() || !f) return { data: null, error: { message: 'Non autorisé' } };
       const match = r => r.foyer_id === f && this.f.every(([c, v]) => r[c] === v);
-      if (this.op === 'select') return { data: db[t].filter(match).map(r => ({ ...r })), error: null };
+      if (this.op === 'select') { let d = (db[t] || []).filter(match).filter(r => !this.g || r[this.g[0]] >= this.g[1]).map(r => ({ ...r })); if (t === 'positions') d.sort((a, b) => b.quand.localeCompare(a.quand)); return { data: this.one ? (d[0] || null) : d, error: null } }
       if (this.op === 'upsert') {
         for (const r of this.rows) {
           if (r.foyer_id !== f) return { data: null, error: { message: 'RLS : foyer interdit' } };

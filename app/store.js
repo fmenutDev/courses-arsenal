@@ -291,6 +291,10 @@ const Store = (() => {
     async pushGet(id) { const { data, error } = await sb.from('push_abonnements').select('*').eq('id', id).maybeSingle(); if (error) throw error; return data },
     async pushSave(row) { const { error } = await sb.from('push_abonnements').upsert({ ...row, foyer_id: me.foyer_id, user_id: me.user_id }, { onConflict: 'id' }); if (error) throw error },
     async pushDelete(id) { const { error } = await sb.from('push_abonnements').delete().eq('id', id); if (error) throw error },
+    /* Où est mon téléphone ? */
+    async telJeton() { const { data, error } = await sb.from('telephone_jeton').select('*').eq('foyer_id', me.foyer_id).maybeSingle(); if (error) throw error; return data },
+    async telPositions() { const { data, error } = await sb.from('positions').select('*').eq('foyer_id', me.foyer_id).gte('quand', new Date(Date.now() - 8 * 3600 * 1000).toISOString()).order('quand', { ascending: false }); if (error) throw error; return data || [] },
+    async telSetJeton(hash, par) { const { error } = await sb.from('telephone_jeton').upsert({ foyer_id: me.foyer_id, jeton_hash: hash, cree: new Date().toISOString(), cree_par: par, dernier_envoi: null }, { onConflict: 'foyer_id' }); if (error) throw error },
     async pushTest() { const { data, error } = await sb.functions.invoke('rappels', { body: { test: true } }); if (error) throw error; return data },
     async email() { try { return (await sb.auth.getSession()).data.session.user.email } catch (e) { return '' } },
     async logout() {
