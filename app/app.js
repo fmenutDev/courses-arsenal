@@ -2,7 +2,7 @@ const UNIVERS={alimentaire:{nom:'Alimentaire',c:'--u-alim'},entretien:{nom:'Entr
 const UNITES=['unité','kg','g','filet','pack','bouteille','litre','boîte','sachet'];
 const CHECK='<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.3 5.8 10 11 4"/></svg>';
 let BASE=null,D=null;
-const VERSION_APP='16';
+const VERSION_APP='17';
 const COURSES=['listes','type','magasin','imprimer'];
 const S={tab:'planning',pview:null,week:null,lastC:'listes',lid:null,mode:'catalogue',q:'',u:'tout',open:new Set(),sheet:null,draft:null,armed:false,shop:null,pick:null,hide:false,plid:null,popt:{blank:true}};
 
@@ -668,6 +668,7 @@ function viewReglages(){
     <section class="sec"><div class="emptycard">Cette version fonctionne sur cet appareil uniquement. Une fois Supabase configuré (voir le guide de mise en ligne), chaque membre du foyer se connecte avec son e-mail et les listes sont partagées en direct.</div></section>
     <div class="foot"><button data-act="reset" id="reset">Revenir au fichier d'origine</button></div>`;
   const p=Store.profile()||{};
+  setTimeout(async()=>{try{const l=await Store.invitations(),e=$('invits');if(e&&l.length)e.innerHTML=`<div class="hint">Invitations envoyées : ${l.map(x=>`${esc(x.prenom||x.email)} (${esc(new Date(x.envoye).toLocaleDateString('fr-FR',{day:'numeric',month:'short'}))}${x.par?', par '+esc(x.par):''})`).join(' · ')}</div>`}catch(e){}},0);
   setTimeout(async()=>{try{const m=await Store.members(),e=$('members');if(e)e.innerHTML=m.map(x=>`<div class="row ro"><span class="th" style="--u:var(--accent)">${esc((x.prenom||'?')[0])}</span><span class="rt"><span class="rn">${esc(x.prenom)}${x.moi?'<span class="tag">vous</span>':''}</span></span></div>`).join('')}catch(e){}
     const em=await Store.email(),ee=$('my-email');if(ee)ee.textContent=em},0);
   return head+`<div class="lsub sync">${esc(Store.statusText())}</div>${membresSection()}
@@ -678,7 +679,9 @@ function viewReglages(){
   <section class="sec"><div class="sec-h">Foyer · ${esc(p.foyer_nom||'')}</div><div class="group">
     <div class="row ro"><span class="rt"><span class="rs">Code d'invitation</span><span class="codebig" id="code">${esc(p.code||'')}</span></span><button class="txtbtn" data-act="copy-code">Copier</button></div></div>
     <div class="hint">Donnez ce code aux autres membres : ils le saisissent après leur première connexion.</div></section>
-  <section class="sec"><div class="sec-h">Membres</div><div class="group" id="members"><div class="row ro"><span class="rs">Chargement…</span></div></div></section>
+  <section class="sec"><div class="sec-h">Membres</div><div class="group" id="members"><div class="row ro"><span class="rs">Chargement…</span></div></div>
+    <div class="group" style="margin-top:10px"><button class="addq" data-act="inviter"><span class="plus">✉</span><span>Inviter quelqu'un par e-mail</span></button></div>
+    <div id="invits"></div></section>
   <section class="sec"><div class="sec-h">Synchronisation</div><div class="group">
     <button class="addq" data-act="sync-now"><span class="plus">↻</span><span>Synchroniser maintenant</span></button></div></section>
   <div class="foot">Home · version ${VERSION_APP}</div>
@@ -902,6 +905,12 @@ const SHEETS={
     <div class="f-group" style="margin-top:6px"><div class="f-row full"><input id="f-nom" data-k="prenom" data-focus value="${esc(d.prenom)}" placeholder="Prénom" aria-label="Prénom"></div></div>
     <div class="f-err" id="f-err"></div>
     ${d.id?`<button class="del${S.armed?' armed':''}" data-act="membre-del">${S.armed?'Confirmer le retrait':'Retirer du planning'}</button><div class="hint">Son historique est conservé.</div>`:''}</div>`},
+  inviter(){const d=S.draft;return nav('Inviter','Envoyer')+`<div class="sh-body">
+    <div class="f-group" style="margin-top:6px">
+      <div class="f-row full"><input id="f-nom" type="email" inputmode="email" autocomplete="off" data-k="email" data-focus value="${esc(d.email)}" placeholder="Adresse e-mail" aria-label="Adresse e-mail"></div>
+      <div class="f-row full"><input id="f-ipre" data-k="prenom" value="${esc(d.prenom)}" placeholder="Prénom (facultatif)" aria-label="Prénom"></div></div>
+    <div class="f-err" id="f-err"></div>
+    <div class="hint">Home envoie un e-mail depuis Applisfm144@gmail.com avec le lien de l'application, la marche à suivre et le code d'invitation du foyer. Les réponses à cet e-mail vous reviennent. Il peut arriver dans les courriers indésirables.</div></div>`},
   rename(){return nav('Renommer')+`<div class="sh-body"><div class="f-group" style="margin-top:6px"><div class="f-row full"><input id="f-nom" data-k="nom" data-focus value="${esc(S.draft.nom)}" aria-label="Nom de la liste"></div></div><div class="f-err" id="f-err"></div></div>`},
   menu(){const l=liste(),done=l.statut==='terminee';return `<div class="acts"><div class="cap">${esc(l.nom)}</div>
       <button data-act="m-rename">Renommer</button><button data-act="m-dup">Dupliquer</button>
@@ -972,6 +981,11 @@ const COMMIT={
     else{let id=slug(p),i=2;while(membreP(id))id=slug(p)+'-'+i++;const old=(D.membres||[]).find(m=>m.actif===false&&m.prenom.toLowerCase()===p.toLowerCase());
       if(old){old.actif=true}else D.membres.push({id,prenom:p,ordre:Math.max(-1,...D.membres.map(m=>m.ordre||0))+1,actif:true})}
     save();closeSheet();render();toast(d.id?'Prénom modifié':`${p} ajouté au planning`)},
+  async inviter(){const d=S.draft,e=$('f-err'),em=(d.email||'').trim();
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){e.textContent='Entrez une adresse e-mail valide';return}
+    if(S.envoiEnCours)return;S.envoiEnCours=true;const b=document.querySelector('[data-act="sh-ok"]');if(b)b.textContent='Envoi…';
+    try{await Store.inviter(em,(d.prenom||'').trim());closeSheet();render();toast('Invitation envoyée à '+em)}
+    catch(x){e.textContent=String(x&&x.message||x);if(b)b.textContent='Envoyer'}finally{S.envoiEnCours=false}},
   rename(){if(!needName())return;liste().nom=S.draft.nom.trim();save();closeSheet();render()}
 };
 
@@ -1089,6 +1103,7 @@ const ACTS={
     try{await Store.telSetJeton(await empreinteComplete(tok),Store.prenom()||null);S.telNew=tok;toast('Jeton créé : copiez-le maintenant')}catch(x){toast('Création impossible. Vérifiez la connexion.')}remplirTel()},
   'tel-copy'(el){const e=$(el.dataset.k);if(!e)return;const t=e.textContent;const sel=()=>{const r=document.createRange();r.selectNodeContents(e);const s=getSelection();s.removeAllRanges();s.addRange(r)};
     try{navigator.clipboard.writeText(t).then(()=>toast('Copié'),()=>{sel();toast('Texte sélectionné, copiez-le')})}catch(x){sel();toast('Texte sélectionné, copiez-le')}},
+  inviter(){openSheet('inviter',{email:'',prenom:''})},
   'set-prenom'(){openSheet('prenom',{nom:Store.prenom()})},
   'copy-code'(){const c=(Store.profile()||{}).code||'';const sel=()=>{const r=document.createRange();r.selectNodeContents($('code'));const s=getSelection();s.removeAllRanges();s.addRange(r)};
     try{navigator.clipboard.writeText(c).then(()=>toast('Code copié'),()=>{sel();toast('Code sélectionné, copiez-le')})}catch(e){sel();toast('Code sélectionné, copiez-le')}},

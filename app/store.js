@@ -295,6 +295,13 @@ const Store = (() => {
     async telJeton() { const { data, error } = await sb.from('telephone_jeton').select('*').eq('foyer_id', me.foyer_id).maybeSingle(); if (error) throw error; return data },
     async telPositions() { const { data, error } = await sb.from('positions').select('*').eq('foyer_id', me.foyer_id).gte('quand', new Date(Date.now() - 8 * 3600 * 1000).toISOString()).order('quand', { ascending: false }); if (error) throw error; return data || [] },
     async telSetJeton(hash, par) { const { error } = await sb.from('telephone_jeton').upsert({ foyer_id: me.foyer_id, jeton_hash: hash, cree: new Date().toISOString(), cree_par: par, dernier_envoi: null }, { onConflict: 'foyer_id' }); if (error) throw error },
+    async invitations() { const { data, error } = await sb.from('invitations').select('*').eq('foyer_id', me.foyer_id).order('envoye', { ascending: false }).limit(5); if (error) throw error; return data || [] },
+    async inviter(email, prenom) {
+      if (!navigator.onLine) throw new Error('Pas de connexion. Réessayez plus tard.');
+      const { data, error } = await sb.functions.invoke('inviter', { body: { email, prenom } });
+      if (error) { let m = ''; try { m = (await error.context.json()).erreur } catch (e) {} throw new Error(m || 'Envoi impossible : la fonction « inviter » est-elle installée ?') }
+      return data;
+    },
     async pushTest() { const { data, error } = await sb.functions.invoke('rappels', { body: { test: true } }); if (error) throw error; return data },
     async email() { try { return (await sb.auth.getSession()).data.session.user.email } catch (e) { return '' } },
     async logout() {
